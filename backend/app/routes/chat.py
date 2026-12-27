@@ -13,6 +13,7 @@ from app.core.security import validate_request_origin
 from app.db.session import get_db
 from app.models.chat import ChatConversation, ChatMessage
 from app.models.document import Document
+from app.models.ecr_workflow import EcrRecord
 from app.routes.auth import get_current_user, require_roles
 from app.schemas.auth import UserProfile
 from app.schemas.chat import (
@@ -33,6 +34,7 @@ from app.services.folder_rbac import can_upload_to_folder
 from app.services.indexing_service import IndexingService
 from app.services.rag_retriever import RagContextPort
 from app.services.storage import StorageProvider, build_object_key
+from app.services.workflow_service import append_revision, ensure_role1_editable
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
@@ -234,6 +236,16 @@ def apply_ecr_patch(
             detail="Target ECR document not found in ecr/.",
         )
 
+    linked_ecr: EcrRecord | None = None
+    if body.ecr_id:
+        linked_ecr = db.get(EcrRecord, body.ecr_id)
+        if not linked_ecr:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"ECR '{body.ecr_id}' not found.",
+            )
+        ensure_role1_editable(linked_ecr)
+
     base_text = (target.extracted_text or "").rstrip()
     patch_block = (
         f"\n\n## Revision Update ({body.section})\n"
@@ -281,6 +293,17 @@ def apply_ecr_patch(
         updated_at=now,
     )
     db.add(revised)
+    ecr_rev: int | None = None
+    if linked_ecr is not None:
+        db.flush()
+        ecr_rev = append_revision(
+            ecr=linked_ecr,
+            document_id=revised.id,
+            filename=revised.filename,
+            summary=f"RAG Chat patch applied ({body.section}): {body.after[:120]}",
+            source="rag_chat_patch",
+            actor_username=current_user.username,
+        )
     db.commit()
     db.refresh(revised)
 
@@ -293,6 +316,8 @@ def apply_ecr_patch(
         version=revised.version,
         folder_prefix=revised.folder_prefix,
         indexed_chunks=indexed_chunks,
+        ecr_id=linked_ecr.id if linked_ecr else None,
+        ecr_revision=ecr_rev,
     )
 
 

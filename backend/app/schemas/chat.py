@@ -78,6 +78,7 @@ class ConversationDetailResponse(BaseModel):
 
 class ApplyEcrPatchRequest(BaseModel):
     target_document_id: str
+    ecr_id: Optional[str] = None
     section: str = Field(min_length=1)
     before: str = ""
     after: str = Field(min_length=1)
@@ -90,6 +91,8 @@ class ApplyEcrPatchResponse(BaseModel):
     version: int
     folder_prefix: str
     indexed_chunks: int
+    ecr_id: Optional[str] = None
+    ecr_revision: Optional[int] = None
 
 
 class ReindexResponse(BaseModel):
