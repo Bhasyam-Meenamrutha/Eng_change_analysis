@@ -1,0 +1,99 @@
+openapi: 3.1.0
+info:
+  title: Agentic Engineering Change Impact Analyzer — BL-007 Role 1 & Workflow API
+  version: 0.4.0
+paths:
+  /api/ecrs:
+    get:
+      summary: List ECR records visible to authenticated user
+      responses:
+        "200":
+          description: List of ECR summaries
+        "401":
+          description: Unauthenticated
+    post:
+      summary: Create a new draft ECR record (design_engineer only)
+      responses:
+        "201":
+          description: Created ECR detail
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (role or Origin mismatch)
+  /api/ecrs/{ecr_id}:
+    get:
+      summary: Retrieve full ECR detail including revisions, latest Role 1 runs, fix decisions, and transition history
+      parameters:
+        - name: ecr_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ECR detail payload
+        "401":
+          description: Unauthenticated
+        "404":
+          description: ECR not found
+  /api/ecrs/{ecr_id}/revisions:
+    post:
+      summary: Upload a new immutable ECR document revision (v1 -> v2 -> ...) (design_engineer only)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                summary:
+                  type: string
+                proposed_parameters_json:
+                  type: string
+      responses:
+        "200":
+          description: Updated ECR detail with incremented revision
+        "403":
+          description: Forbidden
+        "409":
+          description: ECR is not in an editable state
+        "413":
+          description: File too large
+        "415":
+          description: Unsupported file type
+  /api/ecrs/{ecr_id}/run-role1:
+    post:
+      summary: Run sequential Change Request Agent -> CAD/BOM Agent pipeline (design_engineer only)
+      responses:
+        "200":
+          description: Executed Role 1 run results and updated ECR detail
+        "403":
+          description: Forbidden
+        "409":
+          description: Illegal state transition (e.g., already running or submitted)
+        "502":
+          description: Agent pipeline execution failed after retries (ECR rolled back)
+  /api/ecrs/{ecr_id}/fix-decisions:
+    post:
+      summary: Record HITL decision (ACCEPT | MODIFY | REJECT) for a CAD fix suggestion (design_engineer only)
+      responses:
+        "200":
+          description: Recorded decision and updated ECR detail
+        "403":
+          description: Forbidden
+        "409":
+          description: ECR not editable
+        "422":
+          description: Invalid parameter bounds or decision payload
+  /api/ecrs/{ecr_id}/submit-to-manager:
+    post:
+      summary: Submit ROLE1_READY ECR to Engineering Manager (design_engineer only)
+      responses:
+        "200":
+          description: Transitioned ECR detail (SUBMITTED_TO_MANAGER)
+        "403":
+          description: Forbidden
+        "409":
+          description: Illegal jump (ECR must be ROLE1_READY)

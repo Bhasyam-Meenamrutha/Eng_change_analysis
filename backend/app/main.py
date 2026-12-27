@@ -9,7 +9,8 @@ from app.core.security import LoginThrottler, SessionManager
 from app.db.base import Base
 from app.db.session import create_db_engine, create_session_factory
 from app import models  # noqa: F401 - register SQLAlchemy metadata
-from app.routes import auth, cad, chat, documents, health
+from app.agents.orchestrator import AgentOrchestrator
+from app.routes import auth, cad, chat, documents, ecrs, health
 from app.services.account_provider import AccountProvider, build_account_provider
 from app.services.bigquery_audit import ChatAuditLogger, build_chat_audit_logger
 from app.services.cad_service import CadService
@@ -71,6 +72,11 @@ def create_app(
     active_audit: ChatAuditLogger = chat_audit_logger or build_chat_audit_logger(
         active_settings
     )
+    agent_orchestrator = AgentOrchestrator(
+        settings=active_settings,
+        cad_service=cad_service,
+        rag_retriever=rag_retriever,
+    )
 
     session_manager = SessionManager(
         secret_key=active_settings.AUTH_SESSION_SECRET,
@@ -110,6 +116,7 @@ def create_app(
     app.state.rag_retriever = rag_retriever
     app.state.chat_generator = active_generator
     app.state.chat_audit_logger = active_audit
+    app.state.agent_orchestrator = agent_orchestrator
     app.state.session_manager = session_manager
     app.state.throttler = throttler
 
@@ -133,6 +140,7 @@ def create_app(
     app.include_router(documents.router)
     app.include_router(chat.router)
     app.include_router(cad.router)
+    app.include_router(ecrs.router)
     return app
 
 

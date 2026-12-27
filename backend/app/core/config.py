@@ -41,7 +41,9 @@ class Settings(BaseSettings):
 
     GOOGLE_CLOUD_PROJECT: str = ""
     GOOGLE_CLOUD_LOCATION: str = "global"
+    GOOGLE_GENAI_USE_VERTEXAI: bool = False
     VERTEX_AI_LOCATION: str = "global"
+    VERTEX_AI_MODEL: str = "gemini-3-flash-preview"
     VERTEX_EMBEDDING_MODEL: str = "gemini-embedding-001"
     RAG_GENERATION_MODEL: str = "gemini-3-flash-preview"
     BIGQUERY_CHAT_TABLE: str = ""

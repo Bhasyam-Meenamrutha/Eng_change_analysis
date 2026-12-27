@@ -8,6 +8,7 @@ import DesignEngineerDashboard from "./pages/DesignEngineerDashboard";
 import EngineeringManagerDashboard from "./pages/EngineeringManagerDashboard";
 import ChiefEngineerDashboard from "./pages/ChiefEngineerDashboard";
 import CadViewerPage from "./pages/CadViewerPage";
+import Role1EcrDetailPage from "./pages/Role1EcrDetailPage";
 import EcrDetailPlaceholderPage from "./pages/EcrDetailPlaceholderPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
@@ -47,7 +48,7 @@ export default function App() {
               path="/design-engineer/ecrs/:id"
               element={
                 <ProtectedRoute allowedRoles={["design_engineer"]}>
-                  <EcrDetailPlaceholderPage />
+                  <Role1EcrDetailPage />
                 </ProtectedRoute>
               }
             />
