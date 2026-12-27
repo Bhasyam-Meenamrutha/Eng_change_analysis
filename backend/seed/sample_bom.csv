@@ -1,0 +1,13 @@
+part_number,part_name,parent_part_number,part_id,level,material,quantity,vehicle_variants,tier1_supplier,tier2_supplier,revision,unit_cost
+AID-ASSY-100,Air Intake Duct Assembly,,PART-AID-001,0,PA66-GF30,1,"Base;GT;Track",Magna Airflow Systems,Apex Polymer Resins,Rev B,42.50
+AID-FLG-101,Intake Outlet Flange,AID-ASSY-100,PART-AID-001,1,PA66-GF30,1,"Base;GT;Track",Magna Airflow Systems,Precision Mold Works,Rev B,8.20
+RSP-ASSY-200,Rear Spoiler Assembly,,PART-RSP-002,0,CFRP / ABS Core,1,"GT;Track",AeroForm Dynamics,CarbonWeave Tech,Rev A,186.00
+RSP-STN-201,Spoiler Mounting Stanchion,RSP-ASSY-200,PART-RSP-002,1,Al 6061-T6,2,"GT;Track",AeroForm Dynamics,Midwest Die Cast,Rev A,24.75
+FSP-ASSY-300,Front Splitter Assembly,,PART-FSP-003,0,TPO-GF20,1,"GT;Track",Vortex Exterior Corp,Apex Polymer Resins,Rev C,112.40
+FSP-FST-301,Splitter Fastener Boss Kit,FSP-ASSY-300,PART-FSP-003,1,Stainless 304,8,"GT;Track",Vortex Exterior Corp,FastenPro Industrial,Rev C,1.85
+SSH-ASSY-400,Splash Shield Underbody Panel,,PART-SSH-004,0,PP-EPDM,1,"Base;GT;Track",GuardLine Plastics,Prime Elastomers,Rev B,38.90
+SSH-CLP-401,Wheel-Arch Retention Clip,SSH-ASSY-400,PART-SSH-004,1,POM Acetal,10,"Base;GT;Track",GuardLine Plastics,FastenPro Industrial,Rev B,0.65
+FGR-ASSY-500,Front Grille Bezel Assembly,,PART-FGR-005,0,ABS-PC,1,"Base;GT;Track",Vortex Exterior Corp,ChromeCoat Surface,Rev B,76.30
+FGR-LVR-501,Active Grille Louver Set,FGR-ASSY-500,PART-FGR-005,1,ABS-PC,1,"GT;Track",Vortex Exterior Corp,Precision Mold Works,Rev B,29.10
+SSK-ASSY-600,Side Skirt Rocker Rail,,PART-SSK-006,0,TPO-GF15,2,"GT;Track",AeroForm Dynamics,Apex Polymer Resins,Rev A,68.80
+SSK-BRK-601,Rocker Jack-Point Bracket,SSK-ASSY-600,PART-SSK-006,1,HSLA Steel,4,"GT;Track",AeroForm Dynamics,Midwest Die Cast,Rev A,6.40

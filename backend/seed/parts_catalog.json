@@ -1,0 +1,80 @@
+[
+  {
+    "part_id": "PART-AID-001",
+    "part_name": "Air Intake Duct",
+    "category": "Intake / Ducting",
+    "baseline_revision": "Rev B",
+    "cad_metadata": {
+      "mass_kg": 1.35,
+      "material": "PA66-GF30",
+      "nominal_clearance_mm": 4.0,
+      "bounding_box_mm": [420, 185, 160],
+      "adjacent_part_ids": ["PART-FGR-005", "PART-SSH-004"]
+    }
+  },
+  {
+    "part_id": "PART-RSP-002",
+    "part_name": "Rear Spoiler",
+    "category": "Aero / Exterior",
+    "baseline_revision": "Rev A",
+    "cad_metadata": {
+      "mass_kg": 3.4,
+      "material": "CFRP / ABS Core",
+      "nominal_clearance_mm": 5.0,
+      "bounding_box_mm": [1460, 290, 175],
+      "adjacent_part_ids": []
+    }
+  },
+  {
+    "part_id": "PART-FSP-003",
+    "part_name": "Front Splitter",
+    "category": "Aero / Exterior",
+    "baseline_revision": "Rev C",
+    "cad_metadata": {
+      "mass_kg": 2.9,
+      "material": "TPO-GF20",
+      "nominal_clearance_mm": 4.5,
+      "bounding_box_mm": [1680, 340, 95],
+      "adjacent_part_ids": ["PART-FGR-005", "PART-SSH-004"]
+    }
+  },
+  {
+    "part_id": "PART-SSH-004",
+    "part_name": "Splash Shield",
+    "category": "Underbody / Protection",
+    "baseline_revision": "Rev B",
+    "cad_metadata": {
+      "mass_kg": 2.1,
+      "material": "PP-EPDM",
+      "nominal_clearance_mm": 6.0,
+      "bounding_box_mm": [1320, 610, 110],
+      "adjacent_part_ids": ["PART-FSP-003", "PART-AID-001", "PART-SSK-006"]
+    }
+  },
+  {
+    "part_id": "PART-FGR-005",
+    "part_name": "Front Grille",
+    "category": "Exterior / Fascia",
+    "baseline_revision": "Rev B",
+    "cad_metadata": {
+      "mass_kg": 2.65,
+      "material": "ABS-PC",
+      "nominal_clearance_mm": 3.5,
+      "bounding_box_mm": [1120, 310, 140],
+      "adjacent_part_ids": ["PART-AID-001", "PART-FSP-003"]
+    }
+  },
+  {
+    "part_id": "PART-SSK-006",
+    "part_name": "Side Skirt",
+    "category": "Aero / Exterior",
+    "baseline_revision": "Rev A",
+    "cad_metadata": {
+      "mass_kg": 2.45,
+      "material": "TPO-GF15",
+      "nominal_clearance_mm": 5.0,
+      "bounding_box_mm": [1890, 145, 130],
+      "adjacent_part_ids": ["PART-SSH-004"]
+    }
+  }
+]

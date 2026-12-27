@@ -1,0 +1,12 @@
+name,tier,is_single_source,lead_time_days,ppap_level,ppap_status,parts_supplied,location,risk_notes
+Magna Airflow Systems,1,true,42,Level 3,APPROVED,"PART-AID-001;AID-ASSY-100;AID-FLG-101","Troy, MI","Single-source blow-molding line; tooling lead 10 weeks"
+AeroForm Dynamics,1,false,56,Level 3,APPROVED,"PART-RSP-002;PART-SSK-006","Livonia, MI","Dual-plant capacity available for side skirts; spoiler line at 88%"
+Vortex Exterior Corp,1,true,49,Level 3,APPROVED,"PART-FSP-003;PART-FGR-005","Windsor, ON","Single-source front fascia/splitter cell; tight dock-to-line window"
+GuardLine Plastics,1,false,28,Level 2,APPROVED,"PART-SSH-004","Toledo, OH","Standard thermoforming; buffer stock 14 days"
+Apex Polymer Resins,2,true,63,Level 3,APPROVED,"PART-AID-001;PART-FSP-003;PART-SSK-006","Houston, TX","Sole specialty glass-filled resin compounder; high disruption impact"
+Precision Mold Works,2,false,35,Level 3,APPROVED,"AID-FLG-101;FGR-LVR-501","Grand Rapids, MI","Toolroom lead time 6 weeks for flange/louver inserts"
+CarbonWeave Tech,2,true,70,Level 3,IN_REVIEW,"PART-RSP-002","Salt Lake City, UT","Single-source autoclave prepreg supplier; PPAP renewal pending"
+FastenPro Industrial,2,false,14,Level 1,APPROVED,"FSP-FST-301;SSH-CLP-401","Cleveland, OH","Catalog commodity fasteners"
+Midwest Die Cast,2,false,30,Level 2,APPROVED,"RSP-STN-201;SSK-BRK-601","Indianapolis, IN","Standard aluminum/steel brackets"
+Prime Elastomers,2,false,21,Level 2,APPROVED,"PART-SSH-004","Akron, OH","Regional compound supplier"
+ChromeCoat Surface,2,true,25,Level 3,APPROVED,"PART-FGR-005","Dearborn, MI","Decorative trim coating line; single qualified paint booth"

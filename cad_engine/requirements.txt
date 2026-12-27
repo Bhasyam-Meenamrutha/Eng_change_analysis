@@ -1,0 +1,4 @@
+# Linux AMD64 reproducible CAD engine dependencies (BL-005 / CI verify-cad-engine)
+cadquery==2.4.0
+numpy==1.26.4
+pytest==8.3.4

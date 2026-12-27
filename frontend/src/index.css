@@ -1,0 +1,418 @@
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  background: white;
+  font-family: "Montserrat", sans-serif;
+  margin: 0;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  @apply shadow-inset rounded-[10px];
+}
+
+::-webkit-scrollbar-thumb {
+  @apply shadow-inset rounded-[10px];
+  -webkit-box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35);
+}
+
+a:hover {
+  color: theme("colors.secondary.DEFAULT") !important;
+}
+
+/* Normalized from source CSS font-weight: 1500 to valid Montserrat variable weight */
+.montserrat-font {
+  font-family: "Montserrat", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 800;
+  font-style: normal;
+}
+
+.ant-table-tbody > tr.ant-table-row-selected > td {
+  background-color: #f8f8f8 !important;
+}
+
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 40px;
+}
+
+.typing-indicator span {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background-color: theme("colors.secondary.DEFAULT");
+  border-radius: 50%;
+  animation: typing-indicator-animation 1.5s infinite ease-in-out;
+}
+
+.typing-indicator span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.typing-indicator span:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes typing-indicator-animation {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.55;
+  }
+
+  40% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+}
+
+.groupAccessType {
+  background-color: grey !important;
+}
+
+/* Consolidated single rule (source CSS had duplicate secondary/primary overrides) */
+.ant-switch-checked {
+  background-color: theme("colors.primary.DEFAULT") !important;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  transition: none !important;
+}
+
+.ant-drawer-header {
+  background: theme("colors.primary.DEFAULT");
+  color: theme("colors.white");
+}
+
+.ant-btn-primary {
+  background: theme("colors.secondary.DEFAULT") !important;
+  border-color: theme("colors.secondary.DEFAULT") !important;
+}
+
+.ant-btn-primary:hover {
+  background: theme("colors.secondary.hover") !important;
+  border-color: theme("colors.secondary.hover") !important;
+}
+
+.sidebar-transition {
+  transition: width 0.35s ease;
+}
+
+.anticon svg {
+  display: flex;
+}
+
+.ant-breadcrumb a:hover {
+  background: transparent !important;
+}
+
+.ant-btn.ant-btn-sm {
+  align-items: center;
+}
+
+.ant-upload-list-text {
+  padding-top: 12px;
+  display: flex !important;
+}
+
+.ant-statistic-content-value {
+  font-weight: 700 !important;
+  color: theme("colors.primary.DEFAULT");
+}
+
+.ant-table-row-selected {
+  background-color: theme("colors.background2") !important;
+}
+
+.ant-table-thead > tr > th {
+  background-color: theme("colors.white") !important;
+}
+
+.editable-cell {
+  position: relative;
+}
+
+.editable-cell-value-wrap {
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.editable-row:hover .editable-cell-value-wrap {
+  padding: 4px 11px;
+  border: 1px solid theme("colors.border.DEFAULT");
+  border-radius: 2px;
+}
+
+.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: theme("colors.secondary.DEFAULT") !important;
+  font-weight: 500;
+}
+
+.ant-tabs-tab:hover {
+  color: #323031 !important;
+}
+
+.ant-tabs-ink-bar {
+  position: absolute;
+  background: theme("colors.secondary.DEFAULT") !important;
+  pointer-events: none;
+}
+
+.homeloader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  background-color: #fff;
+  z-index: 9999;
+}
+
+/* Scoped list styling so AntD menus, tabs, and breadcrumbs remain clean */
+.markdown-style ol,
+.markdown-style ul,
+.markdown-style menu {
+  list-style: disc !important;
+  padding-left: 1.25rem;
+}
+
+.ant-input:hover,
+.ant-input:focus,
+.ant-input-affix-wrapper:hover,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper-focused,
+.ant-input-affix-wrapper.ant-input-password:hover,
+.ant-input-affix-wrapper.ant-input-password:focus {
+  border-color: theme("colors.secondary.DEFAULT") !important;
+}
+
+.trapezoid {
+  border-bottom: 5px solid theme("colors.secondary.DEFAULT");
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  height: 0;
+  width: 135px;
+  text-align: center !important;
+}
+
+.trapezoidd {
+  border-bottom: 5px solid #d6d6d6;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  height: 0;
+  width: 135px;
+  text-align: center !important;
+}
+
+.ant-tree .ant-tree-treenode-selected .ant-tree-node-content-wrapper {
+  background-color: #e6f7ff !important;
+  color: theme("colors.secondary.DEFAULT") !important;
+}
+
+.selected {
+  background-color: #e6f7ff !important;
+  border-left: 3px solid theme("colors.secondary.DEFAULT");
+}
+
+.ant-tree .ant-tree-node-content-wrapper {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.ant-select-dropdown {
+  max-height: 300px !important;
+}
+
+.ant-select-single {
+  height: 2.25rem !important;
+  font-size: 14px;
+}
+
+.ant-select-single .ant-select-selector {
+  height: 2.25rem !important;
+  align-items: center;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  font-weight: 600 !important;
+  background-color: theme("colors.primary.DEFAULT") !important;
+  border-color: theme("colors.primary.DEFAULT") !important;
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: theme("colors.white") !important;
+}
+
+.ant-collapse-header {
+  align-items: center !important;
+}
+
+.ant-collapse-expand-icon {
+  display: flex !important;
+  align-items: center !important;
+  color: theme("colors.primary.DEFAULT") !important;
+  font-weight: 700 !important;
+}
+
+.ant-tag {
+  margin-bottom: 4px;
+  padding: 2px 10px;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid theme("colors.border.DEFAULT");
+}
+
+.custom-radio-group .ant-radio-wrapper span {
+  font-size: 14px !important;
+  color: theme("colors.muted") !important;
+}
+
+.ant-breadcrumb a {
+  color: theme("colors.muted") !important;
+}
+
+.ant-upload-wrapper {
+  display: block;
+}
+
+.ant-upload-wrapper .ant-upload-drag:not(.ant-upload-disabled):hover,
+.ant-upload-wrapper .ant-upload-drag-hover:not(.ant-upload-disabled) {
+  border-color: theme("colors.secondary.DEFAULT") !important;
+}
+
+.custom-tag-style {
+  display: inline-flex;
+  width: fit-content;
+  padding: 6px 12px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: theme("colors.primary.DEFAULT");
+  align-items: center;
+  gap: 8px;
+  border: 1px solid theme("colors.border.DEFAULT");
+  border-radius: 8px;
+  background: theme("colors.white");
+}
+
+.ant-table-cell-row-hover {
+  background: theme("colors.background3") !important;
+}
+
+.custom-table-style .ant-table-thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+}
+
+.custom-test-save {
+  background: theme("colors.primary.DEFAULT") !important;
+  color: white !important;
+  border: none;
+  font-size: 14px;
+  padding: 4px 15px;
+  border-radius: 6px;
+}
+
+.ant-checkbox-checked .ant-checkbox-inner {
+  background: theme("colors.primary.DEFAULT") !important;
+  border-color: theme("colors.primary.DEFAULT") !important;
+}
+
+.ant-slider-horizontal .ant-slider-track {
+  background-color: theme("colors.primary.DEFAULT") !important;
+}
+
+.ant-slider .ant-slider-handle::after {
+  background-color: theme("colors.white");
+  box-shadow: 0 0 0 3px theme("colors.primary.DEFAULT");
+}
+
+.ant-radio-checked .ant-radio-inner {
+  border-color: theme("colors.primary.DEFAULT") !important;
+  background-color: theme("colors.primary.DEFAULT") !important;
+}
+
+.customNotificationIcon .anticon {
+  color: theme("colors.secondary.DEFAULT") !important;
+}
+
+.errorcustomNotificationIcon .anticon {
+  color: rgb(239, 116, 71) !important;
+}
+
+.infocustomNotificationIcon .anticon {
+  color: theme("colors.primary.DEFAULT") !important;
+}
+
+.ant-popconfirm-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+}
+
+.doc-main-style {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid theme("colors.border.DEFAULT");
+  background: theme("colors.background2");
+  gap: 8px;
+}
+
+.files-div-sty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.files-main-div {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.markdown-style {
+  word-break: break-word;
+}
+
+.customTableHeader .ant-table-thead > tr > th {
+  background-color: theme("colors.background2") !important;
+  color: theme("colors.primary.DEFAULT");
+  font-weight: 600;
+}
+
+.compact-row .ant-table-cell {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.custom-height {
+  height: 2.25rem !important;
+}

@@ -1,0 +1,219 @@
+# CI/CD for an MSS Ford Forge training repo on MARS.
+#
+# Triggers:
+#   - Merge requests: validate and plan run, so reviewers see the Terraform plan before merging. Apply never runs here.
+#   - The main branch (a push or merge to main, or "Run pipeline" on main): validate and plan run, and apply is
+#     available as a manual job. Apply happens only on main.
+# Other branch pushes without an open merge request do not run pipelines.
+# Optional: set a masked GITLAB_BOT_TOKEN variable (api scope) to have the plan also posted as a merge request comment.
+#
+# Terraform validate/plan/apply for infra/ comes from the CloudOps CI/CD Catalog component
+# cloudops/devops/gcp-reusable-flows/terraform-plan-apply, pinned to an exact version. It signs in to Google Cloud
+# with GitLab OIDC -> Workload Identity Federation -> the repo's CI service account. There are no service account
+# keys anywhere.
+#
+# Project CI/CD variables (Settings -> CI/CD -> Variables), all supplied by CloudOps' onboarding of this repo:
+#   WIF_PROVIDER     projects/<seed project number>/locations/global/workloadIdentityPools/gitlab/providers/<provider>
+#   WIF_AUDIENCE     https://iam.googleapis.com/<WIF_PROVIDER>
+#   PLATFORM_CI_SA   the repo's CI service account email
+#   TF_VAR_project_id   the team's GCP project ID (read by infra/variables.tf)
+#   TF_STATE_BUCKET     the shared Terraform state bucket
+#   TF_STATE_PREFIX     this repo's prefix in that bucket, e.g. mss-ford-forge-000/terraform
+#   TF_VAR_postgres_password  masked Cloud SQL postgres password
+#   TF_VAR_frontend_origin    exact public HTTPS frontend origin
+# None of the identifiers is committed; TF_VAR_postgres_password is masked and never stored in the repository.
+#
+# The instance runner has the tag marsrunners and does not run untagged jobs, so every job needs the tag.
+
+default:
+  tags: [marsrunners]
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - when: never
+
+# preflight runs in GitLab's built-in .pre stage, which always runs first and is not listed here.
+stages:
+  - validate
+  - build
+  - plan
+  - apply
+  - migrate
+
+variables:
+  TF_VERSION: "1.15.8"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_ci_sa_email: "${PLATFORM_CI_SA}"
+  TF_VAR_backend_image: "us-central1-docker.pkg.dev/${TF_VAR_project_id}/tarun-repo/engineering-change-analysis-backend:${CI_COMMIT_SHORT_SHA}"
+  TF_VAR_frontend_image: "us-central1-docker.pkg.dev/${TF_VAR_project_id}/tarun-repo/engineering-change-analysis-frontend:${CI_COMMIT_SHORT_SHA}"
+
+include:
+  - component: $CI_SERVER_FQDN/cloudops/devops/gcp-reusable-flows/terraform-plan-apply@1.0.0
+    inputs:
+      name-prefix: "infra:"
+      tf-root: infra
+      tf-version: "${TF_VERSION}"
+      backend-bucket: "${TF_STATE_BUCKET}"
+      backend-prefix: "${TF_STATE_PREFIX}"
+
+build-image:
+  stage: build
+  image: google/cloud-sdk:slim
+  id_tokens:
+    GCP_ID_TOKEN:
+      aud: $WIF_AUDIENCE
+  script:
+    - echo "$GCP_ID_TOKEN" > /tmp/token
+    - gcloud iam workload-identity-pools create-cred-config "$WIF_PROVIDER" --service-account="$PLATFORM_CI_SA" --credential-source-file=/tmp/token --output-file=/tmp/cred.json
+    - gcloud auth login --cred-file=/tmp/cred.json
+    - gcloud beta builds submit . --project="$TF_VAR_project_id" --billing-project="$TF_VAR_project_id" --config=cloudbuild.yaml --substitutions=_BACKEND_IMAGE="us-central1-docker.pkg.dev/${TF_VAR_project_id}/tarun-repo/engineering-change-analysis-backend:${CI_COMMIT_SHORT_SHA}",_FRONTEND_IMAGE="us-central1-docker.pkg.dev/${TF_VAR_project_id}/tarun-repo/engineering-change-analysis-frontend:${CI_COMMIT_SHORT_SHA}" --service-account="projects/$TF_VAR_project_id/serviceAccounts/tarun-build@$TF_VAR_project_id.iam.gserviceaccount.com" --gcs-source-staging-dir="gs://$TF_VAR_project_id-tarun-build/source"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      exists:
+        - backend/Dockerfile
+        - frontend/Dockerfile
+
+# Manual Cloud Build verification for BL-003 (cad_engine): builds cad_engine/Dockerfile on
+# clean GCP Linux builders, runs probes + pytest + 3x --no-cache reproducibility check, and
+# does NOT push an image or deploy to Cloud Run.
+verify-cad-engine:
+  stage: build
+  image: google/cloud-sdk:slim
+  id_tokens:
+    GCP_ID_TOKEN:
+      aud: $WIF_AUDIENCE
+  variables:
+    CAD_RUN_REPRO_CHECK: "true"
+  script:
+    - echo "$GCP_ID_TOKEN" > /tmp/token
+    - gcloud iam workload-identity-pools create-cred-config "$WIF_PROVIDER" --service-account="$PLATFORM_CI_SA" --credential-source-file=/tmp/token --output-file=/tmp/cred.json
+    - gcloud auth login --cred-file=/tmp/cred.json
+    - gcloud builds submit cad_engine --project="$TF_VAR_project_id" --billing-project="$TF_VAR_project_id" --config=cad_engine/cloudbuild.yaml --substitutions=_RUN_REPRO_CHECK="${CAD_RUN_REPRO_CHECK}" --service-account="projects/$TF_VAR_project_id/serviceAccounts/tarun-build@$TF_VAR_project_id.iam.gserviceaccount.com" --gcs-source-staging-dir="gs://$TF_VAR_project_id-tarun-build/source" --suppress-logs
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - cad_engine/**/*
+        - .gitlab-ci.yml
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - cad_engine/**/*
+        - .gitlab-ci.yml
+      when: manual
+      allow_failure: true
+
+add-username-password-accounts:
+  stage: build
+  image: google/cloud-sdk:slim
+  id_tokens:
+    GCP_ID_TOKEN:
+      aud: $WIF_AUDIENCE
+  script:
+    - |
+      set -euo pipefail
+      : "${AUTH_USERNAME_PASSWORD_SECRET_JSON:?missing}"
+      echo "$GCP_ID_TOKEN" > /tmp/token
+      gcloud iam workload-identity-pools create-cred-config "$WIF_PROVIDER" --service-account="$PLATFORM_CI_SA" --credential-source-file=/tmp/token --output-file=/tmp/cred.json
+      gcloud auth login --cred-file=/tmp/cred.json
+      FLAGS="--project=$TF_VAR_project_id --billing-project=$TF_VAR_project_id"
+      printf '%s' "$AUTH_USERNAME_PASSWORD_SECRET_JSON" | gcloud secrets versions add tarun-accounts --data-file=- $FLAGS
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
+
+# Fails early with a readable message when a variable is missing. Without it, a missing WIF variable shows up as an
+# opaque STS "invalid audience" error, and a missing state variable as Terraform asking for backend settings.
+preflight:
+  stage: .pre
+  image: alpine:3.22
+  script:
+    - |
+      missing=""
+      for v in WIF_PROVIDER WIF_AUDIENCE PLATFORM_CI_SA TF_VAR_project_id TF_STATE_BUCKET TF_STATE_PREFIX TF_VAR_postgres_password TF_VAR_network_name TF_VAR_create_psa_connection TF_VAR_database_tier TF_VAR_product_bucket_name; do
+        if [ -z "$(printenv "$v" || true)" ]; then missing="$missing $v"; fi
+      done
+      if [ -n "$missing" ]; then
+        echo "Missing CI/CD variables:$missing"
+        echo "Set them in Settings -> CI/CD -> Variables (see the header of .gitlab-ci.yml and infra/README.md)."
+        exit 1
+      fi
+      echo "All required CI/CD variables are set."
+
+"infra:validate":
+  rules:
+    - changes:
+        - infra/**/*
+        - .gitlab-ci.yml
+        - frontend/**/*
+        - backend/**/*
+        - tests/**/*
+        - .dockerignore
+        - requirements.txt
+        - Dockerfile
+        - cloudbuild.yaml
+
+"infra:plan":
+  resource_group: infra-dev
+  environment:
+    name: dev
+    action: prepare
+  rules:
+    - changes:
+        - infra/**/*
+        - .gitlab-ci.yml
+        - frontend/**/*
+        - backend/**/*
+        - tests/**/*
+        - .dockerignore
+        - requirements.txt
+        - Dockerfile
+        - cloudbuild.yaml
+
+# A person reviews the plan job's output, then starts apply by hand. Apply uses the plan job's saved plan file. If an
+# apply fails part-way, re-run the pipeline for a fresh plan instead of retrying apply: the old plan is stale.
+"infra:apply":
+  resource_group: infra-dev
+  environment:
+    name: dev
+  rules:
+    # Apply is offered on main only, never on a merge request pipeline.
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - infra/**/*
+        - .gitlab-ci.yml
+        - frontend/**/*
+        - backend/**/*
+        - tests/**/*
+        - .dockerignore
+        - requirements.txt
+        - Dockerfile
+        - cloudbuild.yaml
+      when: manual
+  allow_failure: false
+
+# Runs Alembic migrations inside the Cloud SQL VPC using the Cloud Run Job created by Terraform.
+migrate-db:
+  stage: migrate
+  image: google/cloud-sdk:slim
+  id_tokens:
+    GCP_ID_TOKEN:
+      aud: $WIF_AUDIENCE
+  script:
+    - echo "$GCP_ID_TOKEN" > /tmp/token
+    - gcloud iam workload-identity-pools create-cred-config "$WIF_PROVIDER" --service-account="$PLATFORM_CI_SA" --credential-source-file=/tmp/token --output-file=/tmp/cred.json
+    - gcloud auth login --cred-file=/tmp/cred.json
+    - |
+      if ! gcloud run jobs execute engineering-change-analysis-migrate --region=us-central1 --project="$TF_VAR_project_id" --billing-project="$TF_VAR_project_id" --wait; then
+        echo "=== Migration job failed; recent Cloud Run Job logs ==="
+        gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="engineering-change-analysis-migrate"' --project="$TF_VAR_project_id" --limit=50 --format='value(textPayload)' || true
+        exit 1
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: false

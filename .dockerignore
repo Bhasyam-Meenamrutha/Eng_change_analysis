@@ -1,0 +1,52 @@
+# Environment & secrets (NEVER enter container build contexts)
+.env
+.env.*
+!.env.example
+
+# Version control
+.git
+.gitignore
+
+# Python
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+**/.pytest_cache
+**/.coverage
+**/htmlcov
+
+# Node / Frontend
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/*.log
+
+# Local dev DB & storage
+backend/local_dev.db
+backend/local_storage
+**/*.db
+
+# Terraform & state
+infra
+.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/*.tfvars
+
+# Docs / specs / planning
+backlog
+specs
+docs
+*.md
+!backend/**/*.md
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+.specify
+.github

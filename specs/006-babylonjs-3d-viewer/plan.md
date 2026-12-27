@@ -1,0 +1,7 @@
+# Plan: BL-006 (`006-babylonjs-3d-viewer`)
+- `frontend/src/services/cadApi.js`: Wraps `GET /api/cad/parts`, `POST /api/cad/analyze`, `GET /api/cad/analyses/{id}`, `POST /api/cad/analyses/{id}/apply-fix`, and asset URL helpers.
+- `frontend/src/components/BabylonCadViewer.jsx`: Full reusable Babylon.js canvas with `ArcRotateCamera`, WebGL detection + clean fallback, `.glb` loader (fetching with `credentials: "include"` → Blob object URL so session cookie is always sent!), 4 display modes (Shaded, Wireframe, X-Ray Neighbors, Min-Distance Heatmap using GLB vertex colors `COLOR_0`), 3D witness-point line segments, color legend, 6-part visibility/isolate tree, severity table with Focus camera, parameter sliders + scripted clash scenario buttons (editable mode), HITL fix suggestion cards (`Preview`, `Accept`, `Modify`, `Reject`), and strict `engine.dispose()` + `URL.revokeObjectURL()` cleanup on unmount.
+- `frontend/src/components/CarModelSlot.jsx`: Replaces Wave 1 placeholder with live `<BabylonCadViewer />` (keeping `mode="editable" | "readonly"` + optional `analysisId`, `partId`, `onFixDecision` props).
+- `frontend/src/pages/CadViewerPage.jsx`: Dedicated full-screen `/cad-viewer` route inside `AppShell`.
+- `frontend/src/App.jsx` & `AppShell.jsx`: Register `/cad-viewer` (all 3 roles) and add sidebar nav link.
+- `frontend/tests/BabylonCadViewer.test.jsx`: Verifies WebGL fallback render, heatmap legend, 6-part tree, editable vs readonly gating, and HITL callback behavior.

@@ -1,0 +1,64 @@
+# Cloud Build verification config for .gitlab-ci.yml `verify-cad-engine` job.
+# CI invokes: gcloud builds submit cad_engine --config=cad_engine/cloudbuild.yaml --substitutions=_RUN_REPRO_CHECK=...
+# Therefore Docker build context is `.` (= cad_engine/). Does NOT push images or deploy to Cloud Run.
+
+substitutions:
+  _RUN_REPRO_CHECK: "true"
+
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-cad-engine"
+    args:
+      - "build"
+      - "-f"
+      - "Dockerfile"
+      - "-t"
+      - "cad-engine:verify"
+      - "."
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "run-probes"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        docker run --rm cad-engine:verify python probes/verify_occt.py > /workspace/probe_run_1.json
+        cat /workspace/probe_run_1.json
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "run-pytest"
+    args:
+      - "run"
+      - "--rm"
+      - "cad-engine:verify"
+      - "pytest"
+      - "-v"
+      - "tests"
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "reproducibility-check"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        if [ "${_RUN_REPRO_CHECK}" != "true" ]; then
+          echo "Skipping 3x --no-cache reproducibility check (_RUN_REPRO_CHECK=${_RUN_REPRO_CHECK})."
+          exit 0
+        fi
+        for i in 1 2 3; do
+          docker build --no-cache -f Dockerfile -t "cad-engine:repro-$${i}" .
+          docker run --rm "cad-engine:repro-$${i}" python probes/verify_occt.py > "/workspace/repro_$${i}.json"
+        done
+        HASH1="$(grep -o '"checksum": "[^"]*"' /workspace/repro_1.json)"
+        HASH2="$(grep -o '"checksum": "[^"]*"' /workspace/repro_2.json)"
+        HASH3="$(grep -o '"checksum": "[^"]*"' /workspace/repro_3.json)"
+        echo "Run1=$${HASH1} Run2=$${HASH2} Run3=$${HASH3}"
+        if [ "$${HASH1}" != "$${HASH2}" ] || [ "$${HASH2}" != "$${HASH3}" ]; then
+          echo "ERROR: Non-deterministic geometry metrics across 3x --no-cache builds!"
+          exit 1
+        fi
+        echo "SUCCESS: Deterministic 3x --no-cache reproducibility verified."
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: "E2_HIGHCPU_8"

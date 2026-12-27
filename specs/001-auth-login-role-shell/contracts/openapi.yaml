@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Engineering Change Impact Analyzer API (BL-001 Auth & Health)
+  version: 0.1.0
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      summary: Non-sensitive service health and active environment mode
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /auth/login:
+    post:
+      summary: Authenticate with username and password and set session cookie
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated; sets HttpOnly eca_session cookie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          description: Invalid username or password (generic message)
+        "403":
+          description: Disallowed Origin header on mutating request
+        "429":
+          description: Temporary cooldown after 5 failed attempts within 5 minutes
+  /auth/logout:
+    post:
+      summary: Revoke active session and clear cookie
+      operationId: logout
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+        "403":
+          description: Disallowed Origin header
+  /auth/me:
+    get:
+      summary: Return current authenticated user profile and role permissions
+      operationId: getMe
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthMeResponse"
+        "401":
+          description: Unauthenticated or expired/revoked session
+components:
+  schemas:
+    Role:
+      type: string
+      enum: [design_engineer, engineering_manager, chief_engineer]
+    DevRoleHint:
+      type: object
+      required: [username, role_label]
+      properties:
+        username:
+          type: string
+        role_label:
+          type: string
+    HealthResponse:
+      type: object
+      required: [status, app_env, auth_provider, dev_role_hints]
+      properties:
+        status:
+          type: string
+          example: ok
+        app_env:
+          type: string
+          enum: [dev, development]
+        auth_provider:
+          type: string
+          enum: [env_dev, secret_manager]
+        dev_role_hints:
+          type: array
+          description: Populated with usernames/labels ONLY when app_env == "dev"; empty in "development"
+          items:
+            $ref: "#/components/schemas/DevRoleHint"
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+    UserProfile:
+      type: object
+      required: [username, role, display_name, role_label, landing_route, permissions]
+      properties:
+        username:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        display_name:
+          type: string
+        role_label:
+          type: string
+        landing_route:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    LoginResponse:
+      type: object
+      required: [user, app_env, expires_at]
+      properties:
+        user:
+          $ref: "#/components/schemas/UserProfile"
+        app_env:
+          type: string
+          enum: [dev, development]
+        expires_at:
+          type: string
+          format: date-time
+    AuthMeResponse:
+      type: object
+      required: [user, app_env]
+      properties:
+        user:
+          $ref: "#/components/schemas/UserProfile"
+        app_env:
+          type: string
+          enum: [dev, development]

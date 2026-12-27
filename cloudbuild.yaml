@@ -1,0 +1,36 @@
+# Root Cloud Build config invoked by .gitlab-ci.yml build-image job.
+# Substitutions match .gitlab-ci.yml verbatim: _BACKEND_IMAGE and _FRONTEND_IMAGE.
+
+substitutions:
+  _BACKEND_IMAGE: ""
+  _FRONTEND_IMAGE: ""
+
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-backend"
+    args:
+      - "build"
+      - "-f"
+      - "backend/Dockerfile"
+      - "-t"
+      - "${_BACKEND_IMAGE}"
+      - "."
+
+  - name: "gcr.io/cloud-builders/docker"
+    id: "build-frontend"
+    args:
+      - "build"
+      - "-f"
+      - "frontend/Dockerfile"
+      - "--build-arg"
+      - "VITE_API_BASE_URL=/api"
+      - "-t"
+      - "${_FRONTEND_IMAGE}"
+      - "frontend"
+
+images:
+  - "${_BACKEND_IMAGE}"
+  - "${_FRONTEND_IMAGE}"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
