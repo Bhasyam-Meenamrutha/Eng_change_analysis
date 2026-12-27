@@ -4,10 +4,25 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.schemas import (
+    AgentRunSummary,
+    EcrDetailResponse,
+    EcrListItem,
+    FixDecisionRecord,
+    ManagerCommentRecord,
+    RevisionHistoryItem,
+    RiskScoreBreakdown,
+    WorkflowTransitionItem,
+)
 from app.core.roles import Role
-from app.models.ecr_workflow import EcrRecord, WorkflowTransition
+from app.models.ccb import CcbComment
+from app.models.document import Document
+from app.models.ecr_workflow import AgentRun, EcrRecord, WorkflowTransition
+from app.models.part import Part
+from app.schemas.ccb import CcbCommentPublicRecord
 
 
 class EcrStatus(str, Enum):
@@ -344,3 +359,224 @@ def add_manager_comment(
     db.add(entry)
     ecr.updated_at = now
     return entry
+
+
+def to_agent_run_summary(run: AgentRun) -> AgentRunSummary:
+    return AgentRunSummary(
+        id=run.id,
+        ecr_id=run.ecr_id,
+        revision=run.revision,
+        pipeline_stage=run.pipeline_stage,
+        agent_name=run.agent_name,
+        status=run.status,
+        model_name=run.model_name,
+        input_snapshot_json=run.input_snapshot_json or {},
+        output_json=run.output_json,
+        error_message=run.error_message,
+        latency_ms=run.latency_ms,
+        token_usage_json=run.token_usage_json or {},
+        triggered_by=run.triggered_by,
+        created_at=run.created_at,
+    )
+
+
+def build_ecr_list_items(db: Session, rows: List[EcrRecord]) -> List[EcrListItem]:
+    parts_map = {p.part_id: p.part_name for p in db.scalars(select(Part)).all()}
+    latest_cost_map: Dict[str, dict] = {}
+    if rows:
+        cost_runs = db.scalars(
+            select(AgentRun)
+            .where(
+                AgentRun.ecr_id.in_([e.id for e in rows]),
+                AgentRun.agent_name == "cost_risk_agent",
+                AgentRun.status == "SUCCEEDED",
+            )
+            .order_by(AgentRun.created_at.desc())
+        ).all()
+        for run in cost_runs:
+            if run.ecr_id not in latest_cost_map and run.output_json:
+                latest_cost_map[run.ecr_id] = run.output_json
+    return [
+        EcrListItem(
+            id=e.id,
+            ecr_number=e.ecr_number,
+            title=e.title,
+            part_id=e.part_id,
+            part_name=parts_map.get(e.part_id) if e.part_id else None,
+            requested_part_name=e.requested_part_name,
+            scope_status=e.scope_status,
+            status=e.status,
+            assigned_role=derive_assigned_role(e.status),
+            revision=e.revision,
+            preliminary_risk_score=e.preliminary_risk_score,
+            preliminary_risk_level=e.preliminary_risk_level,
+            readiness_indicator=e.readiness_indicator,
+            role2_risk_score=(latest_cost_map.get(e.id) or {}).get("risk_score"),
+            role2_risk_level=(latest_cost_map.get(e.id) or {}).get("risk_level"),
+            role2_recommendation=(latest_cost_map.get(e.id) or {}).get("recommendation"),
+            total_one_time_cost_usd=(latest_cost_map.get(e.id) or {}).get(
+                "total_one_time_cost_usd"
+            ),
+            has_return_comment=bool(e.last_return_comment_json),
+            created_by=e.created_by,
+            created_at=e.created_at,
+            updated_at=e.updated_at,
+        )
+        for e in rows
+    ]
+
+
+def build_ecr_detail_response(db: Session, ecr: EcrRecord) -> EcrDetailResponse:
+    part_name = None
+    if ecr.part_id:
+        part = db.get(Part, ecr.part_id)
+        part_name = part.part_name if part else None
+
+    doc_filename = None
+    if ecr.active_document_id:
+        doc = db.get(Document, ecr.active_document_id)
+        doc_filename = doc.filename if doc else None
+
+    runs = list(
+        db.scalars(
+            select(AgentRun)
+            .where(AgentRun.ecr_id == ecr.id)
+            .order_by(AgentRun.created_at.desc())
+        ).all()
+    )
+    transitions = list(
+        db.scalars(
+            select(WorkflowTransition)
+            .where(WorkflowTransition.ecr_id == ecr.id)
+            .order_by(WorkflowTransition.created_at.asc())
+        ).all()
+    )
+    ccb_comment_rows = list(
+        db.scalars(
+            select(CcbComment)
+            .where(CcbComment.ecr_id == ecr.id)
+            .order_by(CcbComment.created_at.asc())
+        ).all()
+    )
+
+    latest_cr = next(
+        (r for r in runs if r.agent_name == "change_request_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_cad = next(
+        (r for r in runs if r.agent_name == "cad_bom_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_sup = next(
+        (r for r in runs if r.agent_name == "supplier_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_mfg = next(
+        (r for r in runs if r.agent_name == "manufacturing_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_cost = next(
+        (r for r in runs if r.agent_name == "cost_risk_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+
+    cost_out = latest_cost.output_json if latest_cost and latest_cost.output_json else {}
+    manager_comments = [
+        ManagerCommentRecord(
+            id=t.id,
+            revision=t.revision,
+            comment=t.comment or "",
+            action="COMMENT" if t.from_status == t.to_status else t.to_status,
+            actor_username=t.actor_username,
+            created_at=t.created_at,
+        )
+        for t in transitions
+        if t.actor_role == Role.ENGINEERING_MANAGER.value
+        and (t.comment or "").strip()
+        and (
+            t.from_status == t.to_status
+            or t.to_status
+            in {
+                EcrStatus.RETURNED_TO_DESIGN_ENGINEER.value,
+                EcrStatus.SUBMITTED_TO_CCB.value,
+            }
+        )
+    ]
+
+    # Public projection strips edit_history per Clarification Q2.
+    public_ccb_comments = [
+        CcbCommentPublicRecord(
+            id=c.id,
+            ecr_id=c.ecr_id,
+            revision=c.revision,
+            section_key=c.section_key,
+            comment=c.comment,
+            is_edited=c.is_edited,
+            author_username=c.author_username,
+            created_at=c.created_at,
+            updated_at=c.updated_at,
+        )
+        for c in ccb_comment_rows
+    ]
+
+    breakdown = (
+        RiskScoreBreakdown(**ecr.preliminary_risk_breakdown_json)
+        if ecr.preliminary_risk_breakdown_json
+        else None
+    )
+
+    return EcrDetailResponse(
+        id=ecr.id,
+        ecr_number=ecr.ecr_number,
+        title=ecr.title,
+        description=ecr.description,
+        part_id=ecr.part_id,
+        part_name=part_name,
+        requested_part_name=ecr.requested_part_name,
+        scope_status=ecr.scope_status,
+        status=ecr.status,
+        assigned_role=derive_assigned_role(ecr.status),
+        revision=ecr.revision,
+        active_document_id=ecr.active_document_id,
+        active_document_filename=doc_filename,
+        revision_history=[
+            RevisionHistoryItem(**item) for item in (ecr.revision_history_json or [])
+        ],
+        active_analysis_id=ecr.active_analysis_id,
+        proposed_parameters=dict(ecr.proposed_parameters_json or {}),
+        preliminary_risk_score=ecr.preliminary_risk_score,
+        preliminary_risk_level=ecr.preliminary_risk_level,
+        readiness_indicator=ecr.readiness_indicator,
+        preliminary_risk_breakdown=breakdown,
+        role2_risk_score=cost_out.get("risk_score"),
+        role2_risk_level=cost_out.get("risk_level"),
+        role2_recommendation=cost_out.get("recommendation"),
+        total_one_time_cost_usd=cost_out.get("total_one_time_cost_usd"),
+        fix_decisions=[FixDecisionRecord(**d) for d in (ecr.fix_decisions_json or [])],
+        manager_comments=manager_comments,
+        ccb_comments=public_ccb_comments,
+        last_return_comment=ecr.last_return_comment_json,
+        latest_change_request_run=to_agent_run_summary(latest_cr) if latest_cr else None,
+        latest_cad_bom_run=to_agent_run_summary(latest_cad) if latest_cad else None,
+        latest_supplier_run=to_agent_run_summary(latest_sup) if latest_sup else None,
+        latest_manufacturing_run=to_agent_run_summary(latest_mfg) if latest_mfg else None,
+        latest_cost_risk_run=to_agent_run_summary(latest_cost) if latest_cost else None,
+        agent_runs=[to_agent_run_summary(r) for r in runs],
+        transitions=[
+            WorkflowTransitionItem(
+                id=t.id,
+                ecr_id=t.ecr_id,
+                revision=t.revision,
+                from_status=t.from_status,
+                to_status=t.to_status,
+                actor_username=t.actor_username,
+                actor_role=t.actor_role,
+                comment=t.comment,
+                created_at=t.created_at,
+            )
+            for t in transitions
+        ],
+        created_by=ecr.created_by,
+        created_at=ecr.created_at,
+        updated_at=ecr.updated_at,
+    )

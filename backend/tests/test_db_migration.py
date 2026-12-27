@@ -68,7 +68,7 @@ def test_alembic_single_head_and_offline_pgvector_sql():
     )
     head_lines = [line for line in heads.stdout.splitlines() if line.strip()]
     assert len(head_lines) == 1
-    assert "0004_ecr_workflow_and_agents" in head_lines[0]
+    assert "0005_ccb_comments_and_decisions" in head_lines[0]
 
     sql = subprocess.run(
         [*cmd_base, "-c", "alembic.ini", "upgrade", "heads", "--sql"],
@@ -84,4 +84,6 @@ def test_alembic_single_head_and_offline_pgvector_sql():
     assert "CREATE TABLE ecr_records" in sql.stdout
     assert "CREATE TABLE agent_runs" in sql.stdout
     assert "CREATE TABLE workflow_transitions" in sql.stdout
+    assert "CREATE TABLE ccb_comments" in sql.stdout
+    assert "CREATE TABLE ccb_decisions" in sql.stdout
     assert "OfflineTestPassword" not in sql.stdout

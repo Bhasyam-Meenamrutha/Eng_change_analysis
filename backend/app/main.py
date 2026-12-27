@@ -10,7 +10,7 @@ from app.db.base import Base
 from app.db.session import create_db_engine, create_session_factory
 from app import models  # noqa: F401 - register SQLAlchemy metadata
 from app.agents.orchestrator import AgentOrchestrator
-from app.routes import auth, cad, chat, documents, ecrs, health
+from app.routes import auth, cad, ccb, chat, documents, ecrs, health
 from app.services.account_provider import AccountProvider, build_account_provider
 from app.services.bigquery_audit import ChatAuditLogger, build_chat_audit_logger
 from app.services.cad_service import CadService
@@ -141,6 +141,7 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(cad.router)
     app.include_router(ecrs.router)
+    app.include_router(ccb.router)
     return app
 
 

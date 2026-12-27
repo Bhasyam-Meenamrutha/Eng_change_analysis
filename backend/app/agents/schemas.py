@@ -3,6 +3,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.ccb import CcbCommentPublicRecord
+
 
 class ParameterDelta(BaseModel):
     parameter_name: str
@@ -348,6 +350,7 @@ class EcrDetailResponse(BaseModel):
     total_one_time_cost_usd: Optional[float] = None
     fix_decisions: List[FixDecisionRecord] = Field(default_factory=list)
     manager_comments: List[ManagerCommentRecord] = Field(default_factory=list)
+    ccb_comments: List[CcbCommentPublicRecord] = Field(default_factory=list)
     last_return_comment: Optional[Dict[str, Any]] = None
     latest_change_request_run: Optional[AgentRunSummary] = None
     latest_cad_bom_run: Optional[AgentRunSummary] = None

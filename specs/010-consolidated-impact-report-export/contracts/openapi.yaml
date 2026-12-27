@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: Consolidated Impact Report Export API (BL-010)
+  version: 1.0.0
+  description: Deterministic PDF and Markdown export endpoints storing immutable versioned artifacts under reports/. Authorized for chief_engineer and engineering_manager only.
+paths:
+  /api/ccb/ecrs/{ecr_id}/report:
+    post:
+      summary: Generate and archive a versioned PDF or Markdown consolidated impact report
+      tags: [ccb, reports]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: format
+          required: true
+          schema:
+            type: string
+            enum: [pdf, md]
+        - in: header
+          name: Origin
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Generated report file stream stored at reports/<ecr_id>/v<rev>-<timestamp>.<ext>
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: Sanitized attachment filename
+            X-Report-Object-Key:
+              schema: { type: string }
+              description: Exact immutable storage key under reports/
+            X-Report-Revision:
+              schema: { type: string }
+            X-Report-Generated-At:
+              schema: { type: string }
+            X-Content-Type-Options:
+              schema: { type: string, example: nosniff }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            text/markdown:
+              schema: { type: string }
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (requires chief_engineer or engineering_manager, or invalid Origin)
+        "404":
+          description: ECR not found
+        "422":
+          description: Unsupported report format (only pdf or md allowed)
+
+  /api/ccb/ecrs/{ecr_id}/report/latest:
+    get:
+      summary: Download the most recently generated archived report for an ECR and format
+      tags: [ccb, reports]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: format
+          required: true
+          schema:
+            type: string
+            enum: [pdf, md]
+      responses:
+        "200":
+          description: Latest stored report artifact stream
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            X-Report-Object-Key:
+              schema: { type: string }
+            X-Content-Type-Options:
+              schema: { type: string, example: nosniff }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            text/markdown:
+              schema: { type: string }
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (requires chief_engineer or engineering_manager)
+        "404":
+          description: ECR not found or no report exported yet for this format
+        "422":
+          description: Unsupported report format (only pdf or md allowed)
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: eca_session

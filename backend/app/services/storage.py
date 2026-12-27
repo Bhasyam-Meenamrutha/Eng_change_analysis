@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Protocol, Tuple
+from typing import List, Protocol, Tuple
 
 from fastapi import HTTPException, status
 
@@ -70,6 +70,7 @@ class StorageProvider(Protocol):
     def put_bytes(self, object_key: str, data: bytes, content_type: str) -> str: ...
     def get_bytes(self, object_key: str) -> bytes: ...
     def exists(self, object_key: str) -> bool: ...
+    def list_keys(self, prefix: str) -> List[str]: ...
 
 
 class LocalDiskStorage:
@@ -102,6 +103,21 @@ class LocalDiskStorage:
     def exists(self, object_key: str) -> bool:
         return self._resolve_safe(object_key).exists()
 
+    def list_keys(self, prefix: str) -> List[str]:
+        normalized = prefix.strip("/")
+        if "\x00" in normalized or ".." in normalized.split("/"):
+            raise ValueError("Unsafe storage prefix rejected.")
+        base = self._resolve_safe(normalized) if normalized else self._root
+        if not base.exists():
+            return []
+        if base.is_file():
+            return [base.relative_to(self._root).as_posix()]
+        return sorted(
+            p.relative_to(self._root).as_posix()
+            for p in base.rglob("*")
+            if p.is_file()
+        )
+
 
 class GCSStorage:
     """Google Cloud Storage adapter targeting infra/product_storage.tf managed folders."""
@@ -131,6 +147,13 @@ class GCSStorage:
     def exists(self, object_key: str) -> bool:
         blob = self._get_bucket().blob(object_key)
         return bool(blob.exists())
+
+    def list_keys(self, prefix: str) -> List[str]:
+        normalized = prefix.strip("/")
+        if "\x00" in normalized or ".." in normalized.split("/"):
+            raise ValueError("Unsafe storage prefix rejected.")
+        blobs = self._get_bucket().list_blobs(prefix=normalized)
+        return sorted(blob.name for blob in blobs)
 
 
 def build_storage_provider(settings: Settings) -> StorageProvider:

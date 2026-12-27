@@ -10,7 +10,7 @@ import ChiefEngineerDashboard from "./pages/ChiefEngineerDashboard";
 import CadViewerPage from "./pages/CadViewerPage";
 import Role1EcrDetailPage from "./pages/Role1EcrDetailPage";
 import Role2EcrDetailPage from "./pages/Role2EcrDetailPage";
-import EcrDetailPlaceholderPage from "./pages/EcrDetailPlaceholderPage";
+import Role3EcrDetailPage from "./pages/Role3EcrDetailPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
 function FallbackRedirect() {
@@ -83,7 +83,7 @@ export default function App() {
               path="/ccb/ecrs/:id"
               element={
                 <ProtectedRoute allowedRoles={["chief_engineer"]}>
-                  <EcrDetailPlaceholderPage />
+                  <Role3EcrDetailPage />
                 </ProtectedRoute>
               }
             />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Spin, Tag } from "antd";
-import { ArrowLeftOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Spin, Tag } from "antd";
+import { ArrowLeftOutlined, CommentOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
 import AppShell from "../layouts/AppShell";
 import EcrRole1Panel from "../components/EcrRole1Panel";
@@ -54,7 +54,37 @@ export default function Role1EcrDetailPage() {
         ) : error ? (
           <Alert type="error" showIcon message="Could not load ECR" description={error} />
         ) : (
-          <EcrRole1Panel ecr={ecr} onUpdated={setEcr} />
+          <>
+            <EcrRole1Panel ecr={ecr} onUpdated={setEcr} />
+            {ecr?.ccb_comments?.length > 0 && (
+              <Card
+                title={
+                  <span className="font-semibold text-primary flex items-center gap-2">
+                    <CommentOutlined /> CCB Review Comments (Read-Only)
+                  </span>
+                }
+                className="border border-border rounded-lg"
+              >
+                <div className="flex flex-col gap-2">
+                  {ecr.ccb_comments.map((c) => (
+                    <div key={c.id} className="p-2.5 rounded border border-border bg-background2 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <strong className="text-primary">{c.author_username}</strong>
+                        <Tag className="m-0 text-[10px]">{c.section_key}</Tag>
+                        <Tag className="m-0 text-[10px]">v{c.revision}</Tag>
+                        {c.is_edited && (
+                          <Tag color="gold" className="m-0 text-[10px]">
+                            Edited
+                          </Tag>
+                        )}
+                      </div>
+                      <div className="text-sm text-primary whitespace-pre-wrap">{c.comment}</div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </>
         )}
       </div>
     </AppShell>

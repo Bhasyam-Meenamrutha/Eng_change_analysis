@@ -1,0 +1,330 @@
+openapi: 3.1.0
+info:
+  title: Role 3 CCB Review, Comments & Routing API (BL-009)
+  version: 1.0.0
+  description: Strictly chief_engineer-authorized endpoints for CCB review queue, consolidated 7-section package, editable active-revision comments with audit history, and final/send-back dispositions.
+paths:
+  /api/ccb/queue:
+    get:
+      summary: List ECRs for the CCB dashboard with bucket filtering and counts
+      tags: [ccb]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: bucket
+          schema:
+            type: string
+            enum: [awaiting_ccb, returned, finalized, all]
+            default: awaiting_ccb
+          description: Filter queue bucket; defaults to awaiting_ccb (SUBMITTED_TO_CCB and ON_HOLD).
+      responses:
+        "200":
+          description: Filtered queue list and cross-bucket counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CcbQueueResponse"
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (requires chief_engineer)
+
+  /api/ccb/ecrs/{ecr_id}:
+    get:
+      summary: Retrieve the full 7-section ConsolidatedEcrPackage
+      tags: [ccb]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Consolidated 7-section CCB review package
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsolidatedEcrPackage"
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (requires chief_engineer)
+        "404":
+          description: ECR not found
+
+  /api/ccb/ecrs/{ecr_id}/comments:
+    post:
+      summary: Create an overall or section-specific CCB review comment on the active revision
+      tags: [ccb]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CcbCommentCreateRequest"
+      responses:
+        "201":
+          description: Created CCB comment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CcbCommentRecord"
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (non-chief_engineer or invalid Origin)
+        "404":
+          description: ECR not found
+        "422":
+          description: Blank comment or invalid section_key
+
+  /api/ccb/ecrs/{ecr_id}/comments/{comment_id}:
+    patch:
+      summary: Update an active-revision CCB comment and append prior wording to edit history
+      tags: [ccb]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: comment_id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CcbCommentUpdateRequest"
+      responses:
+        "200":
+          description: Updated CCB comment with is_edited=true and preserved edit_history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CcbCommentRecord"
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (non-chief_engineer or invalid Origin)
+        "404":
+          description: ECR or comment not found
+        "409":
+          description: Comment belongs to a superseded revision and is read-only
+        "422":
+          description: Blank comment
+
+  /api/ccb/ecrs/{ecr_id}/decision:
+    post:
+      summary: Record CCB Approve, Hold, Reject, or two-target Send Back decision
+      tags: [ccb]
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: ecr_id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: Origin
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CcbDecisionRequest"
+      responses:
+        "200":
+          description: Updated ConsolidatedEcrPackage and persisted CcbDecisionRecord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CcbDecisionResponse"
+        "401":
+          description: Unauthenticated
+        "403":
+          description: Forbidden (non-chief_engineer or invalid Origin)
+        "404":
+          description: ECR not found
+        "409":
+          description: Invalid workflow transition for current status
+        "422":
+          description: Missing mandatory comment, missing send-back target, or missing override acknowledgment/justification
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: eca_session
+  schemas:
+    SectionKey:
+      type: string
+      enum:
+        - overall
+        - executive_summary
+        - change_request
+        - cad_bom
+        - supplier
+        - manufacturing
+        - cost_risk
+        - audit_timeline
+    DecisionType:
+      type: string
+      enum:
+        - APPROVE
+        - HOLD
+        - REJECT
+        - SEND_BACK_TO_DESIGN_ENGINEER
+        - SEND_BACK_TO_MANAGER
+    CcbCommentCreateRequest:
+      type: object
+      required: [comment]
+      properties:
+        section_key:
+          $ref: "#/components/schemas/SectionKey"
+          default: overall
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    CcbCommentUpdateRequest:
+      type: object
+      required: [comment]
+      properties:
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    CcbCommentEditHistoryEntry:
+      type: object
+      required: [previous_comment, edited_by, edited_at]
+      properties:
+        previous_comment:
+          type: string
+        edited_by:
+          type: string
+        edited_at:
+          type: string
+          format: date-time
+    CcbCommentRecord:
+      type: object
+      properties:
+        id: { type: string }
+        ecr_id: { type: string }
+        revision: { type: integer }
+        section_key: { $ref: "#/components/schemas/SectionKey" }
+        comment: { type: string }
+        is_edited: { type: boolean }
+        is_editable: { type: boolean }
+        edit_history:
+          type: array
+          items: { $ref: "#/components/schemas/CcbCommentEditHistoryEntry" }
+        author_username: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CcbDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          $ref: "#/components/schemas/DecisionType"
+        comment:
+          type: string
+          maxLength: 4000
+          nullable: true
+        override_acknowledged:
+          type: boolean
+          default: false
+    CcbDecisionRecord:
+      type: object
+      properties:
+        id: { type: string }
+        ecr_id: { type: string }
+        revision: { type: integer }
+        decision: { $ref: "#/components/schemas/DecisionType" }
+        target_role: { type: string, nullable: true }
+        from_status: { type: string }
+        to_status: { type: string }
+        comment: { type: string, nullable: true }
+        override_acknowledged: { type: boolean }
+        override_reason: { type: string, nullable: true }
+        override_triggers:
+          type: array
+          items: { type: string }
+        actor_username: { type: string }
+        created_at: { type: string, format: date-time }
+    CcbQueueCounts:
+      type: object
+      properties:
+        awaiting_ccb: { type: integer }
+        returned: { type: integer }
+        finalized: { type: integer }
+        all: { type: integer }
+    CcbQueueResponse:
+      type: object
+      properties:
+        bucket: { type: string }
+        counts: { $ref: "#/components/schemas/CcbQueueCounts" }
+        items:
+          type: array
+          items: { type: object }
+    ConsolidatedEcrPackage:
+      type: object
+      properties:
+        ecr: { type: object }
+        sections: { type: object }
+        requires_override: { type: boolean }
+        override_triggers:
+          type: array
+          items: { type: string }
+        can_decide: { type: boolean }
+        allowed_decisions:
+          type: array
+          items: { type: string }
+        ccb_comments:
+          type: array
+          items: { $ref: "#/components/schemas/CcbCommentRecord" }
+        ccb_decisions:
+          type: array
+          items: { $ref: "#/components/schemas/CcbDecisionRecord" }
+        latest_ccb_decision:
+          allOf:
+            - $ref: "#/components/schemas/CcbDecisionRecord"
+          nullable: true
+    CcbDecisionResponse:
+      type: object
+      properties:
+        decision: { $ref: "#/components/schemas/CcbDecisionRecord" }
+        package: { $ref: "#/components/schemas/ConsolidatedEcrPackage" }

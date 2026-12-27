@@ -1,4 +1,5 @@
 from app.models.bom import BomItem
+from app.models.ccb import CcbComment, CcbDecision
 from app.models.chat import ChatConversation, ChatMessage
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
@@ -17,4 +18,6 @@ __all__ = [
     "EcrRecord",
     "AgentRun",
     "WorkflowTransition",
+    "CcbComment",
+    "CcbDecision",
 ]
