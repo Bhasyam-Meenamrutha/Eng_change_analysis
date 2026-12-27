@@ -1,0 +1,76 @@
+openapi: 3.1.0
+info:
+  title: Engineering Change Impact Analyzer API (BL-005 CAD Engine)
+  version: 0.4.0
+servers:
+  - url: /api
+paths:
+  /cad/parts:
+    get:
+      summary: List the 6 parametric automotive parts and scripted clash scenarios
+      responses:
+        "200": { description: Parts list & scripted scenarios }
+        "401": { description: Unauthenticated }
+  /cad/analyze:
+    post:
+      summary: Run deterministic clash, minimum-distance heatmap & fix analysis
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_id]
+              properties:
+                part_id: { type: string }
+                parameters:
+                  type: object
+                  additionalProperties: { type: number }
+                include_fix_suggestions: { type: boolean, default: true }
+      responses:
+        "200": { description: ClashAnalysisResult with asset_urls }
+        "401": { description: Unauthenticated }
+        "403": { description: Disallowed Origin }
+        "404": { description: Unknown part_id }
+        "422": { description: Parameter out of bounds or unknown parameter }
+  /cad/analyses/{analysis_id}:
+    get:
+      summary: Retrieve stored ClashAnalysisResult JSON
+      responses:
+        "200": { description: Stored analysis result }
+        "401": { description: Unauthenticated }
+        "404": { description: Analysis not found }
+  /cad/analyses/{analysis_id}/assets/{filename}:
+    get:
+      summary: Stream assembly.glb, heatmap.json, or analysis_result.json
+      parameters:
+        - name: analysis_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string, enum: [assembly.glb, heatmap.json, analysis_result.json] }
+      responses:
+        "200": { description: Asset bytes with MIME model/gltf-binary or application/json }
+        "400": { description: Invalid/path-traversal filename }
+        "401": { description: Unauthenticated }
+        "404": { description: Asset not found }
+  /cad/analyses/{analysis_id}/apply-fix:
+    post:
+      summary: Preview a fix suggestion by running a new verified analysis
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suggestion_id]
+              properties:
+                suggestion_id: { type: string }
+      responses:
+        "200": { description: New verified ClashAnalysisResult }
+        "401": { description: Unauthenticated }
+        "403": { description: Disallowed Origin }
+        "404": { description: Analysis or suggestion not found }
