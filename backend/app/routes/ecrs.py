@@ -26,9 +26,14 @@ from app.agents.schemas import (
     EcrListItem,
     FixDecisionRecord,
     FixDecisionRequest,
+    ManagerCommentRecord,
+    ManagerCommentRequest,
+    ReturnToDesignEngineerRequest,
     RevisionHistoryItem,
     RiskScoreBreakdown,
     RunRole1Response,
+    RunRole2Response,
+    SubmitToCcbRequest,
     SubmitToManagerRequest,
     WorkflowTransitionItem,
 )
@@ -52,7 +57,9 @@ from app.services.storage import (
 )
 from app.services.workflow_service import (
     EcrStatus,
+    add_manager_comment,
     append_revision,
+    derive_assigned_role,
     ensure_role1_editable,
     log_creation_transition,
     record_fix_decision,
@@ -127,6 +134,43 @@ def _build_detail_response(db: Session, ecr: EcrRecord) -> EcrDetailResponse:
         (r for r in runs if r.agent_name == "cad_bom_agent" and r.status == "SUCCEEDED"),
         None,
     )
+    latest_sup = next(
+        (r for r in runs if r.agent_name == "supplier_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_mfg = next(
+        (r for r in runs if r.agent_name == "manufacturing_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+    latest_cost = next(
+        (r for r in runs if r.agent_name == "cost_risk_agent" and r.status == "SUCCEEDED"),
+        None,
+    )
+
+    cost_out = latest_cost.output_json if latest_cost and latest_cost.output_json else {}
+    manager_comments = [
+        ManagerCommentRecord(
+            id=t.id,
+            revision=t.revision,
+            comment=t.comment or "",
+            action=(
+                "COMMENT"
+                if t.from_status == t.to_status
+                else t.to_status
+            ),
+            actor_username=t.actor_username,
+            created_at=t.created_at,
+        )
+        for t in transitions
+        if t.actor_role == Role.ENGINEERING_MANAGER.value and (t.comment or "").strip()
+        and (
+            t.from_status == t.to_status
+            or t.to_status in {
+                EcrStatus.RETURNED_TO_DESIGN_ENGINEER.value,
+                EcrStatus.SUBMITTED_TO_CCB.value,
+            }
+        )
+    ]
 
     breakdown = (
         RiskScoreBreakdown(**ecr.preliminary_risk_breakdown_json)
@@ -144,6 +188,7 @@ def _build_detail_response(db: Session, ecr: EcrRecord) -> EcrDetailResponse:
         requested_part_name=ecr.requested_part_name,
         scope_status=ecr.scope_status,
         status=ecr.status,
+        assigned_role=derive_assigned_role(ecr.status),
         revision=ecr.revision,
         active_document_id=ecr.active_document_id,
         active_document_filename=doc_filename,
@@ -154,10 +199,18 @@ def _build_detail_response(db: Session, ecr: EcrRecord) -> EcrDetailResponse:
         preliminary_risk_level=ecr.preliminary_risk_level,
         readiness_indicator=ecr.readiness_indicator,
         preliminary_risk_breakdown=breakdown,
+        role2_risk_score=cost_out.get("risk_score"),
+        role2_risk_level=cost_out.get("risk_level"),
+        role2_recommendation=cost_out.get("recommendation"),
+        total_one_time_cost_usd=cost_out.get("total_one_time_cost_usd"),
         fix_decisions=[FixDecisionRecord(**d) for d in (ecr.fix_decisions_json or [])],
+        manager_comments=manager_comments,
         last_return_comment=ecr.last_return_comment_json,
         latest_change_request_run=_to_run_summary(latest_cr) if latest_cr else None,
         latest_cad_bom_run=_to_run_summary(latest_cad) if latest_cad else None,
+        latest_supplier_run=_to_run_summary(latest_sup) if latest_sup else None,
+        latest_manufacturing_run=_to_run_summary(latest_mfg) if latest_mfg else None,
+        latest_cost_risk_run=_to_run_summary(latest_cost) if latest_cost else None,
         agent_runs=[_to_run_summary(r) for r in runs],
         transitions=[
             WorkflowTransitionItem(
@@ -315,6 +368,20 @@ def list_ecrs(
         stmt = stmt.where(EcrRecord.part_id == part_id.strip().upper())
     rows = list(db.scalars(stmt).all())
     parts_map = {p.part_id: p.part_name for p in db.scalars(select(Part)).all()}
+    latest_cost_map: Dict[str, dict] = {}
+    if rows:
+        cost_runs = db.scalars(
+            select(AgentRun)
+            .where(
+                AgentRun.ecr_id.in_([e.id for e in rows]),
+                AgentRun.agent_name == "cost_risk_agent",
+                AgentRun.status == "SUCCEEDED",
+            )
+            .order_by(AgentRun.created_at.desc())
+        ).all()
+        for run in cost_runs:
+            if run.ecr_id not in latest_cost_map and run.output_json:
+                latest_cost_map[run.ecr_id] = run.output_json
     return [
         EcrListItem(
             id=e.id,
@@ -325,10 +392,15 @@ def list_ecrs(
             requested_part_name=e.requested_part_name,
             scope_status=e.scope_status,
             status=e.status,
+            assigned_role=derive_assigned_role(e.status),
             revision=e.revision,
             preliminary_risk_score=e.preliminary_risk_score,
             preliminary_risk_level=e.preliminary_risk_level,
             readiness_indicator=e.readiness_indicator,
+            role2_risk_score=(latest_cost_map.get(e.id) or {}).get("risk_score"),
+            role2_risk_level=(latest_cost_map.get(e.id) or {}).get("risk_level"),
+            role2_recommendation=(latest_cost_map.get(e.id) or {}).get("recommendation"),
+            total_one_time_cost_usd=(latest_cost_map.get(e.id) or {}).get("total_one_time_cost_usd"),
             has_return_comment=bool(e.last_return_comment_json),
             created_by=e.created_by,
             created_at=e.created_at,
@@ -568,6 +640,118 @@ def submit_to_manager(
         actor_username=current_user.username,
         actor_role=current_user.role.value,
         comment=body.comment or "Submitted by Design Engineer for Engineering Manager review.",
+    )
+    db.commit()
+    db.refresh(ecr)
+    return _build_detail_response(db, ecr)
+
+
+# ---------- Role 2: Engineering Manager Endpoints (BL-008) ----------
+
+
+@router.post("/{ecr_id}/run-role2", response_model=RunRole2Response)
+def run_role2_pipeline(
+    ecr_id: str,
+    request: Request,
+    current_user: UserProfile = Depends(require_roles(Role.ENGINEERING_MANAGER)),
+    db: Session = Depends(get_db),
+) -> RunRole2Response:
+    settings: Settings = request.app.state.settings
+    validate_request_origin(request, settings)
+
+    ecr = _get_ecr_or_404(db, ecr_id)
+    orchestrator: AgentOrchestrator = request.app.state.agent_orchestrator
+    try:
+        sup_run, mfg_run, cost_run = orchestrator.run_role2(
+            db=db,
+            ecr=ecr,
+            actor_username=current_user.username,
+            actor_role=current_user.role.value,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Role 2 agent pipeline failed and rolled back: {exc}",
+        ) from exc
+
+    return RunRole2Response(
+        ecr=_build_detail_response(db, ecr),
+        supplier_run=_to_run_summary(sup_run),
+        manufacturing_run=_to_run_summary(mfg_run),
+        cost_risk_run=_to_run_summary(cost_run),
+    )
+
+
+@router.post("/{ecr_id}/manager-comments", response_model=EcrDetailResponse)
+def post_manager_comment(
+    ecr_id: str,
+    body: ManagerCommentRequest,
+    request: Request,
+    current_user: UserProfile = Depends(require_roles(Role.ENGINEERING_MANAGER)),
+    db: Session = Depends(get_db),
+) -> EcrDetailResponse:
+    settings: Settings = request.app.state.settings
+    validate_request_origin(request, settings)
+
+    ecr = _get_ecr_or_404(db, ecr_id)
+    add_manager_comment(
+        db=db,
+        ecr=ecr,
+        actor_username=current_user.username,
+        actor_role=current_user.role.value,
+        comment=body.comment,
+    )
+    db.commit()
+    db.refresh(ecr)
+    return _build_detail_response(db, ecr)
+
+
+@router.post("/{ecr_id}/return-to-design-engineer", response_model=EcrDetailResponse)
+def return_to_design_engineer(
+    ecr_id: str,
+    body: ReturnToDesignEngineerRequest,
+    request: Request,
+    current_user: UserProfile = Depends(require_roles(Role.ENGINEERING_MANAGER)),
+    db: Session = Depends(get_db),
+) -> EcrDetailResponse:
+    settings: Settings = request.app.state.settings
+    validate_request_origin(request, settings)
+
+    ecr = _get_ecr_or_404(db, ecr_id)
+    transition_ecr(
+        db=db,
+        ecr=ecr,
+        to_status=EcrStatus.RETURNED_TO_DESIGN_ENGINEER.value,
+        actor_username=current_user.username,
+        actor_role=current_user.role.value,
+        comment=body.comment,
+    )
+    db.commit()
+    db.refresh(ecr)
+    return _build_detail_response(db, ecr)
+
+
+@router.post("/{ecr_id}/submit-to-ccb", response_model=EcrDetailResponse)
+def submit_to_ccb(
+    ecr_id: str,
+    body: SubmitToCcbRequest,
+    request: Request,
+    current_user: UserProfile = Depends(require_roles(Role.ENGINEERING_MANAGER)),
+    db: Session = Depends(get_db),
+) -> EcrDetailResponse:
+    settings: Settings = request.app.state.settings
+    validate_request_origin(request, settings)
+
+    ecr = _get_ecr_or_404(db, ecr_id)
+    transition_ecr(
+        db=db,
+        ecr=ecr,
+        to_status=EcrStatus.SUBMITTED_TO_CCB.value,
+        actor_username=current_user.username,
+        actor_role=current_user.role.value,
+        comment=body.comment or "Approved by Engineering Manager and submitted to Chief Engineer / CCB.",
     )
     db.commit()
     db.refresh(ecr)

@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: Role 2 ECR Pipeline API (BL-008)
+  version: 1.0.0
+paths:
+  /api/ecrs/{ecr_id}/run-role2:
+    post:
+      summary: Execute Supplier, Manufacturing, and Cost/Risk agents sequentially (engineering_manager only)
+      parameters:
+        - name: ecr_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Role 2 pipeline succeeded; ECR moved to ROLE2_READY }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden role or invalid Origin }
+        "409": { description: Illegal workflow transition }
+        "502": { description: Agent failed and rolled back cleanly }
+  /api/ecrs/{ecr_id}/manager-comments:
+    post:
+      summary: Add a non-empty Engineering Manager review comment (engineering_manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200": { description: Updated ECR detail including manager_comments }
+        "403": { description: Forbidden role or invalid Origin }
+        "422": { description: Empty or whitespace-only comment }
+  /api/ecrs/{ecr_id}/return-to-design-engineer:
+    post:
+      summary: Send ECR back to Design Engineer with mandatory comment (engineering_manager only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        "200": { description: ECR moved to RETURNED_TO_DESIGN_ENGINEER }
+        "403": { description: Forbidden role or invalid Origin }
+        "409": { description: Illegal workflow transition }
+        "422": { description: Empty or whitespace-only comment }
+  /api/ecrs/{ecr_id}/submit-to-ccb:
+    post:
+      summary: Approve Role 2 and submit ECR to Chief Engineer / CCB (engineering_manager only)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: string, maxLength: 4000 }
+      responses:
+        "200": { description: ECR moved to SUBMITTED_TO_CCB }
+        "403": { description: Forbidden role or invalid Origin }
+        "409": { description: Illegal workflow transition }

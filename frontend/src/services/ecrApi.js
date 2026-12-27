@@ -51,3 +51,30 @@ export function submitEcrToManager(ecrId, comment = "") {
     body: JSON.stringify({ comment }),
   });
 }
+
+export function runRole2Analysis(ecrId) {
+  return apiRequest(`/ecrs/${encodeURIComponent(ecrId)}/run-role2`, {
+    method: "POST",
+  });
+}
+
+export function addManagerComment(ecrId, comment) {
+  return apiRequest(`/ecrs/${encodeURIComponent(ecrId)}/manager-comments`, {
+    method: "POST",
+    body: JSON.stringify({ comment }),
+  });
+}
+
+export function returnEcrToDesignEngineer(ecrId, comment) {
+  return apiRequest(`/ecrs/${encodeURIComponent(ecrId)}/return-to-design-engineer`, {
+    method: "POST",
+    body: JSON.stringify({ comment }),
+  });
+}
+
+export function submitEcrToCcb(ecrId, comment = "") {
+  return apiRequest(`/ecrs/${encodeURIComponent(ecrId)}/submit-to-ccb`, {
+    method: "POST",
+    body: JSON.stringify({ comment }),
+  });
+}

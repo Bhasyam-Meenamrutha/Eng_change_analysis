@@ -1,0 +1,6 @@
+# Research & Design Decisions (BL-008)
+
+1. **Zero-Migration Comment Storage**: `BL-008` specifies reusing `ecr_records`, `agent_runs`, and `workflow_transitions`. Storing standalone manager comments in `workflow_transitions` (where `from_status == to_status`) keeps full actor/timestamp/revision auditability with zero DB migration risk on both SQLite and Cloud SQL PostgreSQL.
+2. **Deterministic Python Cost & Risk Math**: `risk_calculator.py` owns all arithmetic (`total_one_time_cost_usd = round(sum(...), 2)`), weighted risk scoring (`0–100`), and forced-`HOLD` rules (`clash_volume_mm3 > 0` OR `risk_score >= 70`). Even in cloud mode (`APP_ENV=development`), LLM output cannot override Python totals or convert a forced `HOLD` into `PROCEED`.
+3. **Excluded Phrase Guard**: The banned phrase `"Coordinate with relevant department owners"` is omitted from all prompts, schemas, outputs, fixtures, and UI copy, checked by a runtime assertion inside `ManufacturingAgent`, and enforced by a repository-wide automated test scanning backend & frontend sources.
+4. **Zero Hallucinated Suppliers**: `SupplierAgent` builds its supplier list exclusively from database `suppliers` and `bom_items` rows plus RAG context; if a part is `OUT_OF_SCOPE` or missing rows, it returns empty lists and explicit `data_gaps[]`.

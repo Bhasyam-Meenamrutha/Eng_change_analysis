@@ -9,6 +9,7 @@ import EngineeringManagerDashboard from "./pages/EngineeringManagerDashboard";
 import ChiefEngineerDashboard from "./pages/ChiefEngineerDashboard";
 import CadViewerPage from "./pages/CadViewerPage";
 import Role1EcrDetailPage from "./pages/Role1EcrDetailPage";
+import Role2EcrDetailPage from "./pages/Role2EcrDetailPage";
 import EcrDetailPlaceholderPage from "./pages/EcrDetailPlaceholderPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
@@ -65,7 +66,7 @@ export default function App() {
               path="/manager/ecrs/:id"
               element={
                 <ProtectedRoute allowedRoles={["engineering_manager"]}>
-                  <EcrDetailPlaceholderPage />
+                  <Role2EcrDetailPage />
                 </ProtectedRoute>
               }
             />

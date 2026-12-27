@@ -5,8 +5,30 @@ import AppShell from "../layouts/AppShell";
 import CarModelSlot from "../components/CarModelSlot";
 import DocumentLibraryTable from "../components/DocumentLibraryTable";
 import EcrUploadPanel from "../components/EcrUploadPanel";
-import { PREVIEW_ECRS } from "../constants/domain";
 import { listDocuments } from "../services/documentsApi";
+import { listEcrs } from "../services/ecrApi";
+
+const STATUS_COLORS = {
+  DRAFT: "default",
+  ROLE1_RUNNING: "processing",
+  ROLE1_READY: "cyan",
+  SUBMITTED_TO_MANAGER: "blue",
+  ROLE2_RUNNING: "processing",
+  ROLE2_READY: "geekblue",
+  SUBMITTED_TO_CCB: "gold",
+  RETURNED_TO_DESIGN_ENGINEER: "error",
+  RETURNED_TO_MANAGER: "warning",
+  APPROVED: "success",
+  ON_HOLD: "orange",
+  REJECTED: "red",
+};
+
+const RISK_COLORS = {
+  LOW: "success",
+  MEDIUM: "warning",
+  HIGH: "volcano",
+  CRITICAL: "error",
+};
 
 export default function EngineeringManagerDashboard() {
   const navigate = useNavigate();
@@ -14,39 +36,96 @@ export default function EngineeringManagerDashboard() {
     items: [],
     allowed_upload_folders: ["reference", "knowledge"],
   });
-  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [ecrs, setEcrs] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const loadDocs = useCallback(async () => {
-    setLoadingDocs(true);
+  const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      setDocsState(await listDocuments());
+      const [docs, ecrRows] = await Promise.all([listDocuments(), listEcrs()]);
+      setDocsState(docs);
+      setEcrs(ecrRows);
     } catch {
-      // Keep UI functional
+      // Keep UI functional on transient network error
     } finally {
-      setLoadingDocs(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadDocs();
-  }, [loadDocs]);
+    loadData();
+  }, [loadData]);
 
-  const queue = PREVIEW_ECRS.filter((e) =>
-    ["SUBMITTED_TO_MANAGER", "ROLE1_READY", "SUBMITTED_TO_CCB"].includes(e.status)
-  );
+  const queueCount = ecrs.filter((e) =>
+    ["SUBMITTED_TO_MANAGER", "RETURNED_TO_MANAGER", "ROLE2_READY"].includes(e.status)
+  ).length;
+  const ccbCount = ecrs.filter((e) => e.status === "SUBMITTED_TO_CCB").length;
 
   const columns = [
     {
-      title: "ECR ID",
-      dataIndex: "id",
-      key: "id",
+      title: "ECR #",
+      dataIndex: "ecr_number",
+      key: "ecr_number",
+      width: 135,
       render: (val) => <span className="font-semibold text-primary">{val}</span>,
     },
     { title: "Title", dataIndex: "title", key: "title" },
-    { title: "Part", dataIndex: "part_name", key: "part_name", render: (v) => <Tag className="m-0">{v}</Tag> },
-    { title: "Rev", dataIndex: "revision", key: "revision", width: 70 },
-    { title: "Status", dataIndex: "status", key: "status", render: (v) => <Tag color="blue">{v}</Tag> },
-    { title: "Updated", dataIndex: "updated_at", key: "updated_at", width: 120 },
+    {
+      title: "Part",
+      key: "part",
+      render: (_, rec) => (
+        <Tag className="m-0">
+          {rec.part_name || rec.requested_part_name || "Unspecified"}
+        </Tag>
+      ),
+    },
+    {
+      title: "Rev",
+      dataIndex: "revision",
+      key: "revision",
+      width: 65,
+      render: (v) => `v${v}`,
+    },
+    {
+      title: "Status",
+      dataIndex: "status",
+      key: "status",
+      render: (v) => <Tag color={STATUS_COLORS[v] || "default"} className="m-0">{v}</Tag>,
+    },
+    {
+      title: "Role 2 Risk",
+      key: "role2_risk",
+      width: 130,
+      render: (_, rec) =>
+        rec.role2_risk_score != null ? (
+          <Tag color={RISK_COLORS[rec.role2_risk_level] || "default"} className="m-0 font-semibold">
+            {rec.role2_risk_score}/100 ({rec.role2_risk_level})
+          </Tag>
+        ) : (
+          <span className="text-xs text-muted">—</span>
+        ),
+    },
+    {
+      title: "Rec",
+      dataIndex: "role2_recommendation",
+      key: "role2_recommendation",
+      width: 100,
+      render: (v) =>
+        v ? (
+          <Tag color={v === "HOLD" ? "error" : "success"} className="m-0 font-bold">
+            {v}
+          </Tag>
+        ) : (
+          <span className="text-xs text-muted">—</span>
+        ),
+    },
+    {
+      title: "Updated",
+      dataIndex: "updated_at",
+      key: "updated_at",
+      width: 120,
+      render: (v) => (v ? new Date(v).toLocaleDateString() : "—"),
+    },
   ];
 
   return (
@@ -62,55 +141,44 @@ export default function EngineeringManagerDashboard() {
             </p>
           </div>
           <Tag className="custom-tag-style m-0 py-1 px-3 text-xs">
-            Live Documents · Role 2 Agents wired in BL-008
+            Live Role 2 Pipeline · Supplier, Manufacturing &amp; Cost/Risk (BL-008)
           </Tag>
         </div>
 
         <Row gutter={[16, 16]}>
-          <Col xs={12} md={8}>
+          <Col xs={12} md={6}>
             <Card className="border border-border rounded-lg">
-              <Statistic title="In Review Queue" value={queue.length} />
+              <Statistic title="In Review Queue" value={queueCount} />
             </Card>
           </Col>
-          <Col xs={12} md={8}>
+          <Col xs={12} md={6}>
+            <Card className="border border-border rounded-lg">
+              <Statistic title="Sent to CCB" value={ccbCount} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card className="border border-border rounded-lg">
+              <Statistic title="Total ECRs" value={ecrs.length} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
             <Card className="border border-border rounded-lg">
               <Statistic title="Stored Documents" value={docsState.items.length} />
             </Card>
           </Col>
-          <Col xs={12} md={8}>
-            <Card className="border border-border rounded-lg">
-              <Statistic
-                title="Sent to CCB"
-                value={queue.filter((e) => e.status === "SUBMITTED_TO_CCB").length}
-              />
-            </Card>
-          </Col>
         </Row>
 
-        <CarModelSlot mode="readonly" />
-
-        <EcrUploadPanel
-          allowedUploadFolders={docsState.allowed_upload_folders}
-          onUploaded={loadDocs}
-        />
-
-        <DocumentLibraryTable
-          items={docsState.items}
-          loading={loadingDocs}
-          allowedUploadFolders={docsState.allowed_upload_folders}
-          onRefresh={loadDocs}
-        />
-
         <Card
-          title={<span className="font-semibold text-primary">Incoming ECR Queue (Preview)</span>}
+          title={<span className="font-semibold text-primary">ECR Status Queue (Click any row to open Role 2 detail)</span>}
           className="border border-border rounded-lg custom-table-style"
         >
           <Table
             rowKey="id"
             columns={columns}
-            dataSource={queue}
+            dataSource={ecrs}
+            loading={loading}
             size="small"
-            pagination={{ pageSize: 5 }}
+            pagination={{ pageSize: 8 }}
             rowClassName="compact-row cursor-pointer"
             scroll={{ x: true }}
             onRow={(record) => ({
@@ -118,6 +186,20 @@ export default function EngineeringManagerDashboard() {
             })}
           />
         </Card>
+
+        <CarModelSlot mode="readonly" />
+
+        <EcrUploadPanel
+          allowedUploadFolders={docsState.allowed_upload_folders}
+          onUploaded={loadData}
+        />
+
+        <DocumentLibraryTable
+          items={docsState.items}
+          loading={loading}
+          allowedUploadFolders={docsState.allowed_upload_folders}
+          onRefresh={loadData}
+        />
       </div>
     </AppShell>
   );

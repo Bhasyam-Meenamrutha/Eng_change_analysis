@@ -294,3 +294,53 @@ def record_fix_decision(
         ecr.active_analysis_id = resulting_analysis_id
     ecr.updated_at = now
     return entry
+
+
+def derive_assigned_role(current_status: str) -> str:
+    """Map current ECR workflow status to the responsible role owner."""
+    if current_status in {
+        EcrStatus.DRAFT.value,
+        EcrStatus.ROLE1_RUNNING.value,
+        EcrStatus.ROLE1_READY.value,
+        EcrStatus.RETURNED_TO_DESIGN_ENGINEER.value,
+    }:
+        return Role.DESIGN_ENGINEER.value
+    if current_status in {
+        EcrStatus.SUBMITTED_TO_MANAGER.value,
+        EcrStatus.ROLE2_RUNNING.value,
+        EcrStatus.ROLE2_READY.value,
+        EcrStatus.RETURNED_TO_MANAGER.value,
+    }:
+        return Role.ENGINEERING_MANAGER.value
+    return Role.CHIEF_ENGINEER.value
+
+
+def add_manager_comment(
+    db: Session,
+    ecr: EcrRecord,
+    actor_username: str,
+    actor_role: str,
+    comment: str,
+) -> WorkflowTransition:
+    """Record an immutable standalone Engineering Manager comment without changing workflow state."""
+    cleaned = (comment or "").strip()
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Comment must not be empty.",
+        )
+    now = datetime.now(timezone.utc)
+    entry = WorkflowTransition(
+        id=str(uuid.uuid4()),
+        ecr_id=ecr.id,
+        revision=ecr.revision,
+        from_status=ecr.status,
+        to_status=ecr.status,
+        actor_username=actor_username,
+        actor_role=actor_role,
+        comment=cleaned,
+        created_at=now,
+    )
+    db.add(entry)
+    ecr.updated_at = now
+    return entry

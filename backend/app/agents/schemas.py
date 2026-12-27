@@ -84,6 +84,97 @@ class CadBomOutput(BaseModel):
     citations: List[str] = Field(default_factory=list)
 
 
+# ---------- Role 2 Agent Output Schemas (BL-008) ----------
+
+
+class SupplierItem(BaseModel):
+    name: str
+    tier: Literal[1, 2]
+    is_single_source: bool = False
+    lead_time_days: int = Field(ge=0, default=0)
+    ppap_level: Optional[str] = None
+    ppap_status: str = "UNKNOWN"
+    ppap_timeline_note: str = ""
+    parts_supplied: List[str] = Field(default_factory=list)
+    location: Optional[str] = None
+    risk_notes: str = ""
+
+
+class SingleSourceAlert(BaseModel):
+    supplier_name: str
+    tier: Literal[1, 2]
+    lead_time_days: int = Field(ge=0, default=0)
+    ppap_status: str
+    parts_supplied: List[str] = Field(default_factory=list)
+    mitigation_note: str
+
+
+class SupplierOutput(BaseModel):
+    scope_status: Literal["IN_SCOPE", "OUT_OF_SCOPE"]
+    tier1_suppliers: List[SupplierItem] = Field(default_factory=list)
+    tier2_suppliers: List[SupplierItem] = Field(default_factory=list)
+    single_source_alerts: List[SingleSourceAlert] = Field(default_factory=list)
+    max_lead_time_days: int = Field(ge=0, default=0)
+    ppap_summary: str
+    summary: str
+    data_gaps: List[str] = Field(default_factory=list)
+    citations: List[str] = Field(default_factory=list)
+
+
+class ManufacturingOutput(BaseModel):
+    scope_status: Literal["IN_SCOPE", "OUT_OF_SCOPE"]
+    production_lines: List[str] = Field(default_factory=list)
+    tooling_changes: List[str] = Field(default_factory=list)
+    fixture_changes: List[str] = Field(default_factory=list)
+    validation_requirements: List[str] = Field(default_factory=list)
+    cycle_time_impact: str = ""
+    estimated_line_changeover_hours: Optional[float] = None
+    summary: str
+    data_gaps: List[str] = Field(default_factory=list)
+    citations: List[str] = Field(default_factory=list)
+
+
+class CostLineItem(BaseModel):
+    category: Literal[
+        "tooling",
+        "fixture",
+        "validation",
+        "inventory_obsolescence",
+        "scrap",
+        "other",
+    ]
+    description: str
+    amount_usd: float = Field(ge=0.0)
+    basis: str = ""
+
+
+class Role2RiskBreakdown(BaseModel):
+    technical_points: int = Field(ge=0, le=35)
+    supply_chain_points: int = Field(ge=0, le=25)
+    manufacturing_points: int = Field(ge=0, le=20)
+    financial_points: int = Field(ge=0, le=20)
+    total_score: int = Field(ge=0, le=100)
+    risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+    rationale: str
+
+
+class CostRiskOutput(BaseModel):
+    scope_status: Literal["IN_SCOPE", "OUT_OF_SCOPE"]
+    one_time_cost_lines: List[CostLineItem] = Field(default_factory=list)
+    total_one_time_cost_usd: float = Field(ge=0.0)
+    unit_piece_price_delta_usd: float
+    risk_score: int = Field(ge=0, le=100)
+    risk_level: Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+    recommendation: Literal["HOLD", "PROCEED"]
+    forced_hold: bool = False
+    forced_hold_reasons: List[str] = Field(default_factory=list)
+    risk_breakdown: Role2RiskBreakdown
+    summary: str
+    assumptions: List[str] = Field(default_factory=list)
+    data_gaps: List[str] = Field(default_factory=list)
+    citations: List[str] = Field(default_factory=list)
+
+
 # ---------- API Request / Response Schemas ----------
 
 
@@ -140,6 +231,43 @@ class SubmitToManagerRequest(BaseModel):
     comment: Optional[str] = Field(default=None, max_length=2000)
 
 
+class ManagerCommentRequest(BaseModel):
+    comment: str = Field(max_length=4000)
+
+    @field_validator("comment")
+    @classmethod
+    def validate_non_empty_comment(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Comment must not be empty.")
+        return cleaned
+
+
+class ReturnToDesignEngineerRequest(BaseModel):
+    comment: str = Field(max_length=4000)
+
+    @field_validator("comment")
+    @classmethod
+    def validate_non_empty_comment(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("A non-empty comment is required when sending back to Design Engineer.")
+        return cleaned
+
+
+class SubmitToCcbRequest(BaseModel):
+    comment: Optional[str] = Field(default=None, max_length=4000)
+
+
+class ManagerCommentRecord(BaseModel):
+    id: str
+    revision: int
+    comment: str
+    action: str
+    actor_username: str
+    created_at: datetime
+
+
 class AgentRunSummary(BaseModel):
     id: str
     ecr_id: str
@@ -178,10 +306,15 @@ class EcrListItem(BaseModel):
     requested_part_name: Optional[str] = None
     scope_status: str
     status: str
+    assigned_role: str = "design_engineer"
     revision: int
     preliminary_risk_score: Optional[int] = None
     preliminary_risk_level: Optional[str] = None
     readiness_indicator: Optional[str] = None
+    role2_risk_score: Optional[int] = None
+    role2_risk_level: Optional[str] = None
+    role2_recommendation: Optional[str] = None
+    total_one_time_cost_usd: Optional[float] = None
     has_return_comment: bool = False
     created_by: str
     created_at: datetime
@@ -198,6 +331,7 @@ class EcrDetailResponse(BaseModel):
     requested_part_name: Optional[str] = None
     scope_status: str
     status: str
+    assigned_role: str = "design_engineer"
     revision: int
     active_document_id: Optional[str] = None
     active_document_filename: Optional[str] = None
@@ -208,10 +342,18 @@ class EcrDetailResponse(BaseModel):
     preliminary_risk_level: Optional[str] = None
     readiness_indicator: Optional[str] = None
     preliminary_risk_breakdown: Optional[RiskScoreBreakdown] = None
+    role2_risk_score: Optional[int] = None
+    role2_risk_level: Optional[str] = None
+    role2_recommendation: Optional[str] = None
+    total_one_time_cost_usd: Optional[float] = None
     fix_decisions: List[FixDecisionRecord] = Field(default_factory=list)
+    manager_comments: List[ManagerCommentRecord] = Field(default_factory=list)
     last_return_comment: Optional[Dict[str, Any]] = None
     latest_change_request_run: Optional[AgentRunSummary] = None
     latest_cad_bom_run: Optional[AgentRunSummary] = None
+    latest_supplier_run: Optional[AgentRunSummary] = None
+    latest_manufacturing_run: Optional[AgentRunSummary] = None
+    latest_cost_risk_run: Optional[AgentRunSummary] = None
     agent_runs: List[AgentRunSummary] = Field(default_factory=list)
     transitions: List[WorkflowTransitionItem] = Field(default_factory=list)
     created_by: str
@@ -223,3 +365,10 @@ class RunRole1Response(BaseModel):
     ecr: EcrDetailResponse
     change_request_run: AgentRunSummary
     cad_bom_run: AgentRunSummary
+
+
+class RunRole2Response(BaseModel):
+    ecr: EcrDetailResponse
+    supplier_run: AgentRunSummary
+    manufacturing_run: AgentRunSummary
+    cost_risk_run: AgentRunSummary
